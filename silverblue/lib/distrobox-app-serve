@@ -8,7 +8,7 @@
 # That key can then only run the two commands distrobox-app.sh sends:
 #
 #   podman image inspect <image>   for an image listed below
-#   podman save <image-id>         for the current ID of an image listed below
+#   podman save <image-id>         streams an OCI archive for a current image ID
 #
 # so an unattended client's passphrase-less key can't do anything else here.
 
@@ -33,7 +33,7 @@ elif [ "${#cmd[@]}" -eq 3 ] && [ "${cmd[*]:0:2}" = "podman save" ] &&
 	[[ "${cmd[2]}" =~ ^[0-9a-f]{64}$ ]]; then
 	for img in "${images[@]}"; do
 		id="$(podman image inspect --format '{{.Id}}' "$img" 2>/dev/null)" || continue
-		[ "${cmd[2]}" = "$id" ] && exec podman save "$id"
+		[ "${cmd[2]}" = "$id" ] && exec podman save --format oci-archive "$id"
 	done
 fi
 deny
