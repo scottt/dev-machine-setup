@@ -1,10 +1,10 @@
 # Antigravity direct Podman pilot on evox1
 
-The pilot uses the current Antigravity profile and a separate
-`localhost/antigravity-desktop:podman-pilot` image tag. The existing
-Distrobox container and desktop launcher provide the return path.
-Quit Antigravity from its tray before switching between launchers so only
-one process uses the profile.
+The pilot used the existing Antigravity profile and a separate
+`localhost/antigravity-desktop:podman-pilot` image tag. The Distrobox
+container and desktop launcher provided the return path during the trial.
+The [current launcher and deployment commands](README.md) are documented
+in the Antigravity README.
 
 ## Verified on November 29, 2026
 
@@ -50,16 +50,3 @@ one process uses the profile.
   supplies the desktop session's SSH agent, and a disposable container
   successfully queried that agent. The running app picks up the fix on
   its next launch.
-
-## Pilot commands
-
-Run these from this directory as the desktop user. The candidate image
-must already exist locally. Launch accepts ordinary Antigravity
-arguments. While the pilot is running, `--open` forwards arguments to
-that same container for Electron's single-instance handling.
-
-```bash
-./antigravity-podman-pilot --check localhost/antigravity-desktop:podman-pilot
-systemd-run --user --unit=antigravity-podman-pilot --collect \
-  "$PWD/antigravity-podman-pilot" --launch localhost/antigravity-desktop:podman-pilot
-```
