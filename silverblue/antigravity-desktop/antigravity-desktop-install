@@ -6,11 +6,21 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/distrobox-app.sh
 . "$script_dir/../lib/distrobox-app.sh"
+# shellcheck source=../lib/podman-desktop-runtime.sh
+. "$script_dir/../lib/podman-desktop-runtime.sh"
+# shellcheck source=../lib/podman-desktop-deploy.sh
+. "$script_dir/../lib/podman-desktop-deploy.sh"
 
 app_name="Google Antigravity"
 app_id="antigravity-desktop"
 app_dir="$script_dir"
 app_icon="antigravity"
+app_icon_size=512
+app_icon_path="/usr/share/icons/hicolor/512x512/apps/antigravity.png"
+app_entry="/usr/local/bin/antigravity-gui"
+app_guest_check="grep -q DEVSETUP_DIRECT_PODMAN /usr/local/bin/xdg-open && command -v flatpak-spawn >/dev/null"
+app_desktop_template="antigravity-gui.desktop"
+app_desktop_id="antigravity-antigravity-gui"
 app_process="antigravity"
 app_executable_path="/opt/antigravity/antigravity"
 image="localhost/antigravity-desktop:latest"

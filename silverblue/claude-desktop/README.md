@@ -92,6 +92,14 @@ The apt repo keeps old releases, so a specific version can be pinned by hand:
 `podman build --build-arg CLAUDE_VERSION=<version> -t localhost/claude-desktop:latest .`
 (disable the timer first, or its next run moves you back to the latest version).
 
+### Direct Podman deployment
+
+Build or copy the image as usual. After quitting Claude, activate it with
+`./claude-desktop-install --podman --deploy`. On a host without Distrobox
+the installer selects direct Podman automatically. The existing systemd
+timer follows the installed backend. After two direct activations,
+`./claude-desktop-install --rollback` restores the previous local image.
+
 ### Image layers
 
 The app's dependencies (0.5 GB) are in their own layer below the app (0.65 GB),

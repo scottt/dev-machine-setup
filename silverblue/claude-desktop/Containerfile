@@ -27,20 +27,8 @@ RUN printf '%s\n' \
       'export XDG_CACHE_HOME="$HOME/.local/share/claude-gui-container-cache"' \
       'exec /usr/bin/claude-desktop "$@"' \
       > /usr/local/bin/claude-gui \
- && chmod +x /usr/local/bin/claude-gui \
- && mkdir -p /usr/local/share/applications \
- && printf '%s\n' \
-      '[Desktop Entry]' \
-      'Name=Claude' \
-      'Comment=Claude Desktop' \
-      'Exec=/usr/local/bin/claude-gui %U' \
-      'Icon=claude-desktop' \
-      'Terminal=false' \
-      'Type=Application' \
-      'Categories=Office;Utility;' \
-      'StartupNotify=true' \
-      'StartupWMClass=com.anthropic.Claude' \
-      > /usr/local/share/applications/claude-gui.desktop
+ && chmod +x /usr/local/bin/claude-gui
+COPY --chmod=0644 claude-gui.desktop /usr/local/share/applications/
 
 # Dependencies in their own layer below the app, so a release only rebuilds
 # the app's layer (0.6 GB) instead of also ~0.5 GB of unchanged libraries. The
@@ -59,9 +47,11 @@ RUN printf '%s\n' \
 ARG DEPS_MONTH
 RUN test -n "$DEPS_MONTH" \
  && apt-get update \
- && apt-get install -y --no-install-recommends libpulse0 \
+ && apt-get install -y --no-install-recommends libpulse0 flatpak-xdg-utils openssh-client fonts-noto-cjk \
+      libgl1-mesa-dri libva2 libvulkan1 mesa-opencl-icd mesa-va-drivers mesa-vulkan-drivers \
       $(apt-get install -s --no-install-recommends claude-desktop \
       | awk '$1 == "Inst" && $2 != "claude-desktop" { print $2 }') \
+ && ln -sf /usr/libexec/flatpak-xdg-utils/flatpak-spawn /usr/local/bin/flatpak-spawn \
  && rm -rf /var/lib/apt/lists/*
 
 # The exact version is passed in by claude-desktop-install. A changed version

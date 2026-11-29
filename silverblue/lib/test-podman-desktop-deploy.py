@@ -1,0 +1,228 @@
+"""Direct Podman activation, launch routing, and rollback tests."""
+
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import tempfile
+import unittest
+
+
+LIB = Path(__file__).resolve().parent
+HARNESS = r'''
+set -euo pipefail
+source "$LIB/distrobox-app.sh"
+source "$LIB/podman-desktop-deploy.sh"
+app_id=test-desktop
+app_name=Test
+app_entry=/usr/local/bin/test-gui
+app_running() { return 1; }
+image_id() { printf '%s\n' "${CANDIDATE:-}"; }
+container_image_id() { return 0; }
+desktop_running_id() { printf '%s\n' "${RUNNING:-}"; }
+desktop_podman_options() {
+    desktop_options=(--pull=never)
+    desktop_runtime_dir="$XDG_STATE_HOME"
+}
+desktop_install_launcher() { [[ "${INVALID:-}" != "$1" ]]; }
+command() {
+    if [[ "${WITHOUT_DISTROBOX:-}" == yes && "$*" == "-v distrobox" ]]; then
+        return 1
+    fi
+    builtin command "$@"
+}
+podman() {
+    printf '%s\n' "$*" >> "$XDG_STATE_HOME/podman.log"
+    case "$1" in
+        image|tag|run|exec|wait) return 0 ;;
+        *) return 99 ;;
+    esac
+}
+distrobox_app_main "$@"
+'''
+
+
+class DirectDeploymentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state = Path(self.temp.name)
+        self.record = self.state / "dev-machine-setup/test-desktop/images"
+        self.log = self.state / "podman.log"
+
+    def run_mode(self, *args, expected_code=0, **env):
+        result = subprocess.run(
+            ["bash", "-c", HARNESS, "test", *args],
+            env={**os.environ, "LIB": str(LIB), "XDG_STATE_HOME": str(self.state), **env},
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, expected_code, result.stderr)
+
+    def test_activate_and_rollback_keep_both_immutable_ids(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.assertEqual(self.record.read_text(), "first - -\n")
+        self.run_mode("--deploy", CANDIDATE="second")
+        self.assertEqual(self.record.read_text(), "second first -\n")
+        self.run_mode("--rollback")
+        self.assertEqual(self.record.read_text(), "first second second\n")
+
+    def test_invalid_candidate_keeps_active_image(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.run_mode("--deploy", CANDIDATE="bad", INVALID="bad", expected_code=1)
+        self.assertEqual(self.record.read_text(), "first - -\n")
+
+    def test_running_container_prevents_activation(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.run_mode("--deploy", CANDIDATE="second", RUNNING="first", expected_code=1)
+        self.assertEqual(self.record.read_text(), "first - -\n")
+
+    def test_first_deploy_defaults_to_podman_without_distrobox(self):
+        self.run_mode("--deploy", CANDIDATE="first", WITHOUT_DISTROBOX="yes")
+        self.assertEqual(self.record.read_text(), "first - -\n")
+
+    def test_launch_and_callback_use_the_active_container(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.run_mode("--launch", CANDIDATE="second")
+        self.assertRegex(
+            self.log.read_text(),
+            r"run -d --rm --name test-desktop-gui --pull=never --env TMPDIR="
+            + re.escape(str(self.state))
+            + r"/test-desktop\.\S+ --entrypoint /usr/local/bin/test-gui first",
+        )
+        self.assertIn("wait test-desktop-gui", self.log.read_text().splitlines())
+        self.assertEqual(list(self.state.glob("test-desktop.*")), [])
+        self.run_mode("--launch", "example://callback", CANDIDATE="second", RUNNING="first")
+        self.assertIn(
+            "exec -d test-desktop-gui /usr/local/bin/test-gui example://callback",
+            self.log.read_text().splitlines(),
+        )
+
+    def test_command_runs_in_active_container_with_stdin(self):
+        self.run_mode("--exec", "tool", "--flag", RUNNING="first")
+        self.assertIn("exec -i test-desktop-gui tool --flag", self.log.read_text().splitlines())
+
+    def test_command_requires_running_container(self):
+        self.run_mode("--exec", "tool", expected_code=1)
+        self.assertFalse(self.log.exists())
+
+
+class RuntimeOptionsTests(unittest.TestCase):
+    def test_rootless_desktop_defaults_share_host_namespaces_and_devices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    '''
+set -euo pipefail
+source "$1"
+systemctl() { return 1; }
+desktop_podman_options
+printf '%s\\n' "${desktop_options[@]}"
+''',
+                    "runtime-test",
+                    str(LIB / "podman-desktop-runtime.sh"),
+                ],
+                env={**os.environ, "HOME": directory, "XDG_RUNTIME_DIR": directory, "SSH_AUTH_SOCK": ""},
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        options = result.stdout.splitlines()
+        for option in ("--userns=keep-id", "--pid=host", "--ipc=host", "--privileged"):
+            self.assertIn(option, options)
+        self.assertEqual(options[options.index("--volume") + 1], "/dev:/dev:rslave")
+        self.assertEqual(options[options.index("--group-add") + 1], "keep-groups")
+        self.assertFalse(any(option.startswith("--shm-size") for option in options))
+
+
+class AgentSocketTests(unittest.TestCase):
+    def test_session_agent_is_forwarded_even_when_launcher_has_no_agent(self):
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as agent:
+            path = Path(directory) / "agent.sock"
+            agent.bind(str(path))
+            result = self.agent_options(directory, path, session=True)
+            self.assertEqual(result, ["--env", f"SSH_AUTH_SOCK={path.resolve()}"])
+
+    def test_agent_outside_runtime_mounts_only_the_socket(self):
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as agent:
+            path = Path(directory) / "agent.sock"
+            agent.bind(str(path))
+            result = self.agent_options(f"{directory}/runtime", path)
+            self.assertEqual(
+                result,
+                [
+                    "--mount",
+                    f"type=bind,src={path.resolve()},dst=/run/devsetup-ssh-agent",
+                    "--env",
+                    "SSH_AUTH_SOCK=/run/devsetup-ssh-agent",
+                ],
+            )
+
+    def agent_options(self, runtime, path, session=False):
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                '''
+set -euo pipefail
+source "$1"
+systemctl() { printf 'SSH_AUTH_SOCK=%s\n' "$SESSION_AGENT"; }
+desktop_options=()
+desktop_ssh_agent_options "$2"
+printf '%s\n' "${desktop_options[@]}"
+''',
+                "agent-test",
+                str(LIB / "podman-desktop-runtime.sh"),
+                runtime,
+            ],
+            env={
+                **os.environ,
+                "SSH_AUTH_SOCK": "" if session else str(path),
+                "SESSION_AGENT": str(path) if session else "",
+            },
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout.splitlines()
+
+
+class BrowserOpenerTests(unittest.TestCase):
+    def test_store_url_opens_in_bundled_chrome(self):
+        url = "https://chromewebstore.google.com/detail/chatgpt/example"
+        self.assertEqual(self.open_url(url), ["chrome", url])
+
+    def test_other_urls_and_images_without_chrome_use_host_browser(self):
+        for url, chrome in [
+            ("https://example.com", True),
+            ("https://chromewebstore.google.com.example.com/", True),
+            ("https://chromewebstore.google.com/detail/chatgpt/example", False),
+        ]:
+            with self.subTest(url=url, chrome=chrome):
+                args = ["host", "--host", "--directory=/usr", "/usr/bin/xdg-open", url]
+                self.assertEqual(self.open_url(url, chrome), args)
+
+    def open_url(self, url, chrome=True):
+        with tempfile.TemporaryDirectory() as directory:
+            helpers = [("flatpak-spawn", "host")]
+            if chrome:
+                helpers.append(("google-chrome-stable", "chrome"))
+            for executable, name in helpers:
+                path = Path(directory) / executable
+                path.write_text(f'#!/bin/sh\nprintf "%s\\n" {name} "$@"\n')
+                path.chmod(0o755)
+            result = subprocess.run(
+                [str(LIB / "podman-desktop-xdg-open"), url],
+                env={**os.environ, "PATH": directory},
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        return result.stdout.splitlines()
+
+
+if __name__ == "__main__":
+    unittest.main()

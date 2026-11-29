@@ -1,0 +1,208 @@
+# shellcheck shell=bash disable=SC2154 # app_* and container come from the installer.
+# Lifecycle for apps which opt into running directly under rootless Podman.
+
+desktop_state_dir() {
+	printf '%s/%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup" "$app_id"
+}
+
+desktop_data_dir() {
+	printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}"
+}
+
+desktop_read_state() {
+	desktop_active=''
+	desktop_previous=''
+	desktop_rejected=''
+	if [[ -f "$desktop_state" ]]; then
+		IFS=' ' read -r desktop_active desktop_previous desktop_rejected < "$desktop_state"
+	fi
+}
+
+desktop_write_state() {
+	local staged
+	staged="$(mktemp "$desktop_state.XXXXXX")" || return
+	if ! printf '%s %s %s\n' "$1" "${2:--}" "${3:--}" > "$staged" ||
+		! mv -fT -- "$staged" "$desktop_state"; then
+		rm -f -- "$staged"
+		return 1
+	fi
+}
+
+desktop_pin() {
+	printf 'localhost/%s:deployed-%s\n' "$app_id" "$1"
+}
+
+desktop_cleanup() (
+	# A concurrent launch or activation may have made this image active.
+	local old="$1" fd directory
+	[[ "$old" && "$old" != - ]] || return 0
+	directory="$(desktop_state_dir)"
+	if [[ -d "$directory" ]]; then
+		exec {fd}>"$directory/lock"
+		flock -x "$fd"
+		local desktop_state="$directory/images"
+		desktop_read_state
+		[[ "$old" != "$desktop_active" && "$old" != "$desktop_previous" ]] || return 0
+	fi
+	[[ "$old" != "$(image_id)" && "$old" != "$(container_image_id)" ]] || return 0
+	podman untag "$old" "$(desktop_pin "$old")" 2>/dev/null || true
+	if [[ "$(podman image inspect --format '{{len .RepoTags}}' "$old" 2>/dev/null)" == 0 ]]; then
+		podman rmi "$old" >/dev/null 2>&1 || true
+	fi
+)
+
+desktop_install_launcher() (
+	local candidate="$1" data assets applications
+	local script="$app_dir/$app_id-install"
+	# Desktop Entry Exec uses its own quoting and field-code rules.
+	if [[ "$script" == *['"\$`%']* || "$script" == *$'\n'* ]]; then
+		log "unsupported character in the desktop launcher path"
+		exit 1
+	fi
+	data="$(desktop_data_dir)"
+	applications="$data/applications"
+	assets="$data/icons/hicolor/${app_icon_size}x${app_icon_size}/apps"
+	mkdir -p "$applications" "$assets"
+	local new_entry='' new_icon=''
+	trap 'rm -f -- "$new_entry" "$new_icon"' EXIT
+	new_entry="$(mktemp "$applications/.$app_id.XXXXXX")"
+	new_icon="$(mktemp "$assets/.$app_id.XXXXXX")"
+
+	# Read the icon and check the executable in a disposable, offline container.
+	podman run --rm --pull=never --network=none --entrypoint /bin/sh "$candidate" \
+		-ec 'test -x "$1" && ( '"${app_guest_check:-:}"' ) && cat -- "$2"' \
+		sh "$app_entry" "$app_icon_path" > "$new_icon"
+	test -s "$new_icon"
+	while IFS= read -r line; do
+		case "$line" in
+		Exec=*) printf 'Exec="%s" --launch %%U\n' "$script" ;;
+		*) printf '%s\n' "$line" ;;
+		esac
+	done < "$app_dir/$app_desktop_template" > "$new_entry"
+	chmod 644 "$new_entry" "$new_icon"
+	mv -fT -- "$new_icon" "$assets/$app_icon.png"
+	mv -fT -- "$new_entry" "$applications/$app_desktop_id.desktop"
+	if command -v update-desktop-database >/dev/null; then
+		update-desktop-database "$applications"
+	fi
+)
+
+desktop_running_id() {
+	podman container inspect --format '{{if .State.Running}}{{.Image}}{{end}}' "${app_id}-gui" 2>/dev/null || true
+}
+
+desktop_activate() {
+	local force="$1" action="${2:-deploy}" directory fd candidate discarded=''
+	directory="$(desktop_state_dir)"
+	mkdir -p "$directory"
+	(
+		exec {fd}>"$directory/lock"
+		flock -x "$fd"
+		local desktop_state="$directory/images"
+		desktop_read_state
+		if [[ "$action" == rollback ]]; then
+			candidate="$desktop_previous"
+			if [[ ! "$candidate" || "$candidate" == - ]]; then
+				log "no previous deployment to roll back to"
+				return 1
+			fi
+		else
+			candidate="$(image_id)"
+		fi
+
+		if [[ ! "$candidate" ]] || ! podman image exists "$candidate"; then
+			log "no local image to activate"
+			return 1
+		fi
+		if [[ "$(desktop_running_id)" ]]; then
+			if [[ "$force" != yes ]]; then
+				log "$app_name is running. Quit it before changing the deployment."
+				return 1
+			fi
+			podman stop "${app_id}-gui" >/dev/null
+		fi
+		if app_running; then
+			log "quit the existing $app_name session before changing the deployment"
+			return 1
+		fi
+
+		podman tag "$candidate" "$(desktop_pin "$candidate")"
+		desktop_install_launcher "$candidate"
+		if [[ "$action" == rollback ]]; then
+			desktop_write_state "$candidate" "$desktop_active" "$desktop_active"
+		elif [[ "$candidate" != "$desktop_active" ]]; then
+			discarded="$desktop_previous"
+			desktop_write_state "$candidate" "$desktop_active" ''
+		else
+			desktop_write_state "$candidate" "$desktop_previous" ''
+		fi
+		log "active image: $candidate"
+		flock -u "$fd"
+		desktop_cleanup "$discarded"
+	)
+}
+
+desktop_pending() {
+	local desktop_state
+	desktop_state="$(desktop_state_dir)/images"
+	desktop_read_state
+	local candidate
+	candidate="$(image_id)"
+	[[ "$candidate" && "$candidate" != "$desktop_active" && "$candidate" != "$desktop_rejected" ]]
+}
+
+desktop_launch() (
+	local directory fd running desktop_temp
+	directory="$(desktop_state_dir)"
+	if [[ ! -f "$directory/images" ]]; then
+		log "run $app_id-install --podman --deploy first"
+		return 1
+	fi
+	exec {fd}>"$directory/lock"
+	flock -x "$fd"
+	local desktop_state="$directory/images"
+	desktop_read_state
+	running="$(desktop_running_id)"
+	if [[ "$running" ]]; then
+		# A secondary invocation delivers a URL or activates the existing window.
+		podman exec -d "${app_id}-gui" "$app_entry" "$@" {fd}>&-
+		return
+	fi
+	if app_running; then
+		log "quit the existing $app_name session before starting it under Podman"
+		return 1
+	fi
+	desktop_podman_options "$directory/workspaces"
+	# Chromium publishes tray icon paths over D-Bus. GNOME must be able to
+	# read them through the session runtime mount while /tmp stays private.
+	desktop_temp="$(mktemp -d -- "$desktop_runtime_dir/$app_id.XXXXXX")"
+	trap 'if [[ ! "$(desktop_running_id)" ]]; then rm -rf -- "$desktop_temp"; fi' EXIT
+	desktop_options+=(--env "TMPDIR=$desktop_temp")
+	if [[ -n "${app_host_browser:-}" ]]; then
+		local browser_opener="$app_dir/../lib/podman-desktop-xdg-open"
+		desktop_options+=(--mount "type=bind,src=$browser_opener,dst=/usr/local/bin/xdg-open,ro")
+	fi
+	# Podman's --init requires a private PID namespace.
+	podman run -d --rm --name "${app_id}-gui" "${desktop_options[@]}" \
+		--entrypoint "$app_entry" "$desktop_active" "$@" >/dev/null {fd}>&-
+	flock -u "$fd"
+	# Desktop and systemd scopes may stop their children as soon as Exec exits.
+	# Keep the first launcher alive while leaving the lock free for callbacks.
+	podman wait "${app_id}-gui" >/dev/null {fd}>&-
+)
+
+desktop_exec() {
+	local options=(-i)
+	if (( $# == 0 )); then
+		log "provide the command to run in the active container"
+		return 2
+	fi
+	if [[ ! "$(desktop_running_id)" ]]; then
+		log "open $app_name before running a command in its container"
+		return 1
+	fi
+	if [[ -t 0 && -t 1 ]]; then
+		options+=(-t)
+	fi
+	podman exec "${options[@]}" "${app_id}-gui" "$@"
+}

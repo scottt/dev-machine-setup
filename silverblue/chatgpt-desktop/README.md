@@ -119,6 +119,19 @@ journalctl --user -u chatgpt-desktop-update.service
 Use `./chatgpt-desktop-install --no-timer` to install without the timer. The
 timer runs the script from this checkout, so re-run the install if you move it.
 
+### Direct Podman deployment
+
+Build or copy the image as usual. After quitting ChatGPT, activate it with
+`./chatgpt-desktop-install --podman --deploy`. On a host without Distrobox
+the installer selects direct Podman automatically. The existing systemd
+timer follows the installed backend. After two direct activations,
+`./chatgpt-desktop-install --rollback` restores the previous local image.
+
+Launch the bundled Chrome in the same running container with
+`./chatgpt-desktop-install --exec google-chrome-stable`. Direct Podman
+passes through the host's `/dev/tpmrm0` when the device exists. Host
+permissions still determine whether ChatGPT can open it.
+
 ### Control other devices
 
 The image build installs the signed ChatGPT RPM and applies
@@ -197,9 +210,13 @@ container and ChatGPT controls it through the ChatGPT Chrome extension:
 
 <https://learn.chatgpt.com/docs/chrome-extension>
 
-Install the extension in the container's Chrome (`distrobox enter chatgpt` and run
-`google-chrome-stable`), not in the host's Chrome — the app can only reach the
-browser that shares its container.
+Install the extension in the Chrome profile used by the ChatGPT container.
+For direct Podman, open that browser with
+`./chatgpt-desktop-install --exec google-chrome-stable`. For a Distrobox
+installation, run `distrobox enter chatgpt` and then `google-chrome-stable`.
+Complete the extension setup in ChatGPT under **Settings → Computer Use**.
+The direct launcher opens Chrome Web Store links in the bundled browser and
+uses your host's default browser for other external links.
 
 ## Font cache
 

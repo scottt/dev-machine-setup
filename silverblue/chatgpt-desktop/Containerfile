@@ -51,20 +51,8 @@ RUN printf '%s\n' \
       'export XDG_CACHE_HOME="$HOME/.local/share/chatgpt-gui-container-cache"' \
       'exec /usr/bin/chatgpt --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 "$@"' \
       > /usr/local/bin/chatgpt-gui \
- && chmod +x /usr/local/bin/chatgpt-gui \
- && mkdir -p /usr/local/share/applications \
- && printf '%s\n' \
-      '[Desktop Entry]' \
-      'Name=ChatGPT' \
-      'Comment=ChatGPT Desktop' \
-      'Exec=/usr/local/bin/chatgpt-gui %U' \
-      'Icon=chatgpt' \
-      'Terminal=false' \
-      'StartupWMClass=chatgpt' \
-      'Type=Application' \
-      'Categories=Office;Utility;' \
-      'StartupNotify=true' \
-      > /usr/local/share/applications/chatgpt-gui.desktop
+ && chmod +x /usr/local/bin/chatgpt-gui
+COPY --chmod=0644 chatgpt-gui.desktop /usr/local/share/applications/
 
 # Dependencies of both apps, in their own layer below the apps, so an app
 # release only rebuilds the app's own layer (not ~0.7 GB of unchanged libraries).
@@ -91,7 +79,8 @@ RUN --mount=type=cache,id=f${FEDORA_VER},target=/var/cache/libdnf5 \
         test -n "$DEPS_MONTH" \
      && dnf5 -q --refresh repoquery --qf '%{requires}\n%{recommends}\n' chatgpt google-chrome-stable \
           | grep -v '^rpmlib(' | grep . | sort -u \
-          | xargs -d '\n' dnf5 install -y python3
+          | xargs -d '\n' dnf5 install -y python3 libsecret flatpak-spawn google-noto-sans-cjk-vf-fonts \
+              mesa-dri-drivers mesa-libOpenCL mesa-va-drivers mesa-vulkan-drivers libva vulkan-loader
 
 # Exact versions are passed in by chatgpt-desktop-install (`dnf` pin syntax,
 # VERSION-RELEASE). A changed version invalidates the cache from that layer on,

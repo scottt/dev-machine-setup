@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Extension installation must open in the browser shipped in the app image.
+if [ "$#" -eq 1 ]; then
+    case "$1" in
+        https://chromewebstore.google.com/*|https://chrome.google.com/webstore/*)
+            if command -v google-chrome-stable >/dev/null 2>&1; then
+                exec google-chrome-stable "$1"
+            fi
+            ;;
+    esac
+fi
+
+exec flatpak-spawn --host --directory=/usr /usr/bin/xdg-open "$@"

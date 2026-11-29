@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
 
 # Open sign-in and external links in the host's default browser.
+if [ -n "${DEVSETUP_DIRECT_PODMAN:-}" ]; then
+    exec flatpak-spawn --host --directory=/usr /usr/bin/xdg-open "$@"
+fi
+
 exec distrobox-host-exec --yes xdg-open "$@"
