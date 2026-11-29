@@ -47,6 +47,14 @@ desktop_podman_options() {
 		--env XDG_CURRENT_DESKTOP --env XDG_SESSION_TYPE
 	)
 	desktop_ssh_agent_options "$runtime"
+	# Fontconfig scans /usr/local/share/fonts recursively. Keep the image's
+	# fonts available alongside the host's system and site fonts.
+	if [[ -d /usr/share/fonts ]]; then
+		desktop_options+=(--volume /usr/share/fonts:/usr/local/share/fonts/host-system:ro)
+	fi
+	if [[ -d /usr/local/share/fonts ]]; then
+		desktop_options+=(--volume /usr/local/share/fonts:/usr/local/share/fonts/host-local:ro)
+	fi
 	if [[ -n "${DISPLAY:-}" && -d /tmp/.X11-unix ]]; then
 		desktop_options+=(--mount "type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,ro")
 	fi
