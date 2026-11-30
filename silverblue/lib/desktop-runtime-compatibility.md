@@ -338,6 +338,28 @@ same 250 system font files as tt0 and rendered all three glyph samples.
 Matching files establishes font availability. Family selection and appearance
 also depend on Fontconfig rules, language preferences and Electron rendering.
 
+## Recreate a Distrobox for comparison
+
+The legacy Antigravity, ChatGPT and Claude containers were removed from tt0
+and evox1 on 2026-12-01. The [evox1 baseline](desktop-runtime-baselines/evox1.json)
+preserves the original observations. If a direct Podman app develops a bug,
+recreate just its Distrobox on the affected host using the **same deployed
+image**. This lets you compare the two runtimes at the same app version.
+
+```bash
+app=antigravity  # or chatgpt or claude
+read -r active _ < "${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/$app-desktop/images"
+distrobox create --no-entry --name "$app" --image "localhost/$app-desktop:deployed-$active"
+distrobox enter "$app" -- true
+```
+
+The short container name lets the audit below discover the comparison
+container. This recipe skips the launchers exported by the original
+`distrobox.ini` manifests, so the installed desktop entry and URI handler
+keep pointing to direct Podman. For a GUI comparison, quit the direct app
+before running `distrobox enter "$app" -- "/usr/local/bin/$app-gui"` from
+the same desktop session. Both runtimes use the host user's profile.
+
 ## Running the compatibility checks
 
 Run the audit on the desktop host after changing a launcher, image, Podman,

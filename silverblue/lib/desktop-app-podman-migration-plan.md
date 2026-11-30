@@ -142,15 +142,9 @@ After at least two successful direct activations, quit the app and run
 its installer with `--rollback`. The timer holds the rejected image until
 another candidate arrives or an explicit deployment overrides the hold.
 
-To temporarily recover the original Distrobox after a first cutover, disable
-its desktop update timer with `systemctl --user disable --now <app>-desktop-update.timer`
-and check that its oneshot update service has finished. Quit the direct
-app and move its `images` record aside from
-`${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/<app>-desktop/`.
-Restore the corresponding saved entry to `~/.local/share/applications/`
-under its original desktop ID, then run `update-desktop-database` on that
-directory. Leave the timer disabled during recovery. To return to direct
-Podman, quit the app, run `--deploy`, then `--timer --from tt0-images` on evox1.
+The original Distrobox containers were retired on both hosts on 2026-12-01.
+For a runtime regression, [recreate a comparison Distrobox](desktop-runtime-compatibility.md#recreate-a-distrobox-for-comparison).
+The saved evox1 entries below document the original launcher configuration.
 
 | App | Saved desktop entry under home | Original desktop ID |
 | --- | --- | --- |
@@ -168,5 +162,5 @@ matched its deployment record, and each accepted a command through `--exec`.
 The `antigravity`, `codex` and `claude` URI handlers kept their desktop IDs.
 
 All three local-build timers are enabled and active with `--if-newer --podman`.
-The previous Distrobox containers are stopped. Their launchers and update units
+The previous Distrobox containers were stopped at cutover. Their launchers and update units
 were saved under `~/.local/state/dev-machine-setup/tt0-pre-podman.eIghGFlw/`.
