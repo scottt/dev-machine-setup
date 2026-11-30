@@ -4,6 +4,10 @@
       "direct": {
         "app_version": "2.36.0-5596661662220288",
         "checks": {
+          "ca_bundle": {
+            "detail": "OpenSSL loaded the host bundle's CA certificates",
+            "status": "pass"
+          },
           "font_bopomofo": {
             "detail": "sample rendered with zero unknown glyphs",
             "status": "pass"
@@ -20,6 +24,18 @@
             "detail": "opened host-accessible GPU nodes read/write",
             "status": "pass"
           },
+          "locale": {
+            "detail": "host locale categories and character map available",
+            "status": "pass"
+          },
+          "machine_id": {
+            "detail": "both guest lookups use the deployment host's machine-ID file",
+            "status": "pass"
+          },
+          "pid_limit": {
+            "detail": "no container-level PID cap",
+            "status": "pass"
+          },
           "private_tmp": {
             "detail": "separate root-owned sticky /tmp mount",
             "status": "pass"
@@ -33,8 +49,8 @@
             "status": "pass"
           },
           "timezone": {
-            "detail": "offset differs from host at a fixed instant",
-            "status": "fail"
+            "detail": "offsets match host at both fixed instants",
+            "status": "pass"
           },
           "tpm": {
             "detail": "opened TPM resource manager read/write",
@@ -65,11 +81,18 @@
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -79,15 +102,29 @@
               "$HOME <- $HOME (bind rw)": 1,
               "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
               "/dev <- /dev (bind rw)": 1,
+              "/etc/machine-id <- /etc/machine-id (bind ro)": 1,
+              "/etc/pki/ca-trust/extracted <- /etc/pki/ca-trust/extracted (bind ro)": 1,
+              "/etc/pki/tls/certs <- /etc/pki/tls/certs (bind ro)": 1,
+              "/etc/ssl/certs <- /etc/ssl/certs (bind ro)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/run/devsetup-desktop-assets/cursor-3 <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-1/icons <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/icons <- /usr/share/icons (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/themes <- /usr/share/themes (bind ro)": 1,
+              "/run/media <- /run/media (bind rw)": 1,
+              "/run/systemd/journal/dev-log <- /run/systemd/journal/dev-log (bind ro)": 1,
+              "/run/systemd/journal/socket <- /run/systemd/journal/socket (bind ro)": 1,
+              "/run/udev/data <- /run/udev/data (bind ro)": 1,
               "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
               "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1,
               "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
-              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/var/lib/dbus/machine-id <- /etc/machine-id (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
-            "pids_limit": 2048,
+            "pids_limit": -1,
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
@@ -99,15 +136,23 @@
             "working_directory": "$HOME"
           },
           "desktop_user_exec": {
+            "cgroup_root_pids_max": "max",
             "cwd_is_home": true,
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -118,14 +163,23 @@
               65534,
               65534
             ],
-            "locale_charmap": "ASCII",
-            "login_shell": "/bin/sh",
+            "locale_charmap": "UTF-8",
+            "login_shell": "/bin/bash",
             "mountpoints": {
               "/dev": true,
               "/dev/shm": true,
               "/etc/localtime": false,
+              "/etc/machine-id": true,
+              "/etc/pki/ca-trust/extracted": true,
+              "/etc/pki/tls/certs": true,
+              "/etc/ssl/certs": true,
               "/run/dbus/system_bus_socket": true,
               "/run/host": false,
+              "/run/libvirt": false,
+              "/run/media": true,
+              "/run/systemd/journal/dev-log": true,
+              "/run/systemd/journal/socket": true,
+              "/run/udev/data": true,
               "/tmp": true,
               "/tmp/.X11-unix": true,
               "/usr/local/share/fonts": true,
@@ -135,7 +189,8 @@
               "/usr/local/share/themes": false,
               "/usr/share/fonts": true,
               "/usr/share/icons": false,
-              "/usr/share/themes": false
+              "/usr/share/themes": false,
+              "/var/lib/dbus/machine-id": true
             },
             "nofile": [
               524288,
@@ -146,8 +201,8 @@
               250535
             ],
             "timezone_offsets": [
-              0,
-              0
+              28800,
+              28800
             ],
             "tmp_mode": "0o1777",
             "tmp_uid": 0,
@@ -177,6 +232,10 @@
       "legacy": {
         "app_version": "2.35.2-4585983447007232",
         "checks": {
+          "ca_bundle": {
+            "detail": "OpenSSL CA bundle unavailable or different from host",
+            "status": "fail"
+          },
           "font_bopomofo": {
             "detail": "4 unknown glyph(s) in sample",
             "status": "fail"
@@ -191,6 +250,18 @@
           },
           "gpu": {
             "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "locale": {
+            "detail": "locale unavailable or differs from host",
+            "status": "fail"
+          },
+          "machine_id": {
+            "detail": "missing machine-ID lookup path",
+            "status": "fail"
+          },
+          "pid_limit": {
+            "detail": "no container-level PID cap",
             "status": "pass"
           },
           "private_tmp": {
@@ -225,7 +296,9 @@
           },
           "configured": {
             "cgroup_namespace": "private",
-            "env_present": [],
+            "env_present": [
+              "SHELL"
+            ],
             "hostname_matches_host": true,
             "ipc_namespace": "host",
             "mounts": {
@@ -236,11 +309,12 @@
               "/etc/hosts <- /etc/hosts (bind ro)": 1,
               "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
               "/tmp <- /tmp (bind rw)": 1,
+              "/var/log/journal <- volume (volume rw)": 1,
               "<other> <- $HOME/<child> (bind ro)": 3,
               "<other> <- / (bind rw)": 1,
               "<other> <- <other> (bind ro)": 1,
               "<other> <- <other> (bind rw)": 2,
-              "<other> <- volume (volume rw)": 3
+              "<other> <- volume (volume rw)": 2
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -252,8 +326,11 @@
             "working_directory": "/"
           },
           "desktop_user_exec": {
+            "cgroup_root_pids_max": "max",
             "cwd_is_home": false,
-            "env_present": [],
+            "env_present": [
+              "SHELL"
+            ],
             "gid": 1000,
             "groups": [
               1000,
@@ -267,8 +344,17 @@
               "/dev": true,
               "/dev/shm": true,
               "/etc/localtime": true,
+              "/etc/machine-id": true,
+              "/etc/pki/ca-trust/extracted": false,
+              "/etc/pki/tls/certs": false,
+              "/etc/ssl/certs": false,
               "/run/dbus/system_bus_socket": false,
               "/run/host": true,
+              "/run/libvirt": false,
+              "/run/media": true,
+              "/run/systemd/journal/dev-log": false,
+              "/run/systemd/journal/socket": false,
+              "/run/udev/data": false,
               "/tmp": true,
               "/tmp/.X11-unix": false,
               "/usr/local/share/fonts": true,
@@ -278,7 +364,8 @@
               "/usr/local/share/themes": true,
               "/usr/share/fonts": false,
               "/usr/share/icons": false,
-              "/usr/share/themes": false
+              "/usr/share/themes": false,
+              "/var/lib/dbus/machine-id": false
             },
             "nofile": [
               524288,
@@ -322,6 +409,10 @@
       "direct": {
         "app_version": "26.1120.50957-1",
         "checks": {
+          "ca_bundle": {
+            "detail": "OpenSSL loaded the host bundle's CA certificates",
+            "status": "pass"
+          },
           "font_bopomofo": {
             "detail": "sample rendered with zero unknown glyphs",
             "status": "pass"
@@ -338,6 +429,18 @@
             "detail": "opened host-accessible GPU nodes read/write",
             "status": "pass"
           },
+          "locale": {
+            "detail": "host locale categories and character map available",
+            "status": "pass"
+          },
+          "machine_id": {
+            "detail": "both guest lookups use the deployment host's machine-ID file",
+            "status": "pass"
+          },
+          "pid_limit": {
+            "detail": "no container-level PID cap",
+            "status": "pass"
+          },
           "private_tmp": {
             "detail": "separate root-owned sticky /tmp mount",
             "status": "pass"
@@ -351,8 +454,8 @@
             "status": "pass"
           },
           "timezone": {
-            "detail": "offset differs from host at a fixed instant",
-            "status": "fail"
+            "detail": "offsets match host at both fixed instants",
+            "status": "pass"
           },
           "tpm": {
             "detail": "opened TPM resource manager read/write",
@@ -383,11 +486,18 @@
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -397,16 +507,29 @@
               "$HOME <- $HOME (bind rw)": 1,
               "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
               "/dev <- /dev (bind rw)": 1,
+              "/etc/machine-id <- /etc/machine-id (bind ro)": 1,
+              "/etc/pki/ca-trust/extracted <- /etc/pki/ca-trust/extracted (bind ro)": 1,
+              "/etc/pki/tls/certs <- /etc/pki/tls/certs (bind ro)": 1,
+              "/etc/ssl/certs <- /etc/ssl/certs (bind ro)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/run/devsetup-desktop-assets/cursor-3 <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-1/icons <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/icons <- /usr/share/icons (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/themes <- /usr/share/themes (bind ro)": 1,
+              "/run/media <- /run/media (bind rw)": 1,
+              "/run/systemd/journal/dev-log <- /run/systemd/journal/dev-log (bind ro)": 1,
+              "/run/systemd/journal/socket <- /run/systemd/journal/socket (bind ro)": 1,
+              "/run/udev/data <- /run/udev/data (bind ro)": 1,
               "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
               "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
               "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1,
               "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
-              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/var/lib/dbus/machine-id <- /etc/machine-id (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
-            "pids_limit": 2048,
+            "pids_limit": -1,
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
@@ -418,15 +541,23 @@
             "working_directory": "$HOME"
           },
           "desktop_user_exec": {
+            "cgroup_root_pids_max": "max",
             "cwd_is_home": true,
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -437,14 +568,23 @@
               65534,
               65534
             ],
-            "locale_charmap": "ASCII",
-            "login_shell": "/bin/sh",
+            "locale_charmap": "UTF-8",
+            "login_shell": "/bin/bash",
             "mountpoints": {
               "/dev": true,
               "/dev/shm": true,
               "/etc/localtime": false,
+              "/etc/machine-id": true,
+              "/etc/pki/ca-trust/extracted": true,
+              "/etc/pki/tls/certs": true,
+              "/etc/ssl/certs": true,
               "/run/dbus/system_bus_socket": true,
               "/run/host": false,
+              "/run/libvirt": false,
+              "/run/media": true,
+              "/run/systemd/journal/dev-log": true,
+              "/run/systemd/journal/socket": true,
+              "/run/udev/data": true,
               "/tmp": true,
               "/tmp/.X11-unix": true,
               "/usr/local/share/fonts": true,
@@ -454,7 +594,8 @@
               "/usr/local/share/themes": false,
               "/usr/share/fonts": true,
               "/usr/share/icons": false,
-              "/usr/share/themes": false
+              "/usr/share/themes": false,
+              "/var/lib/dbus/machine-id": true
             },
             "nofile": [
               524288,
@@ -465,8 +606,8 @@
               250535
             ],
             "timezone_offsets": [
-              0,
-              0
+              28800,
+              28800
             ],
             "tmp_mode": "0o1777",
             "tmp_uid": 0,
@@ -496,6 +637,10 @@
       "legacy": {
         "app_version": "26.1120.50957-1",
         "checks": {
+          "ca_bundle": {
+            "detail": "OpenSSL CA bundle unavailable or different from host",
+            "status": "fail"
+          },
           "font_bopomofo": {
             "detail": "4 unknown glyph(s) in sample",
             "status": "fail"
@@ -510,6 +655,18 @@
           },
           "gpu": {
             "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "locale": {
+            "detail": "locale unavailable or differs from host",
+            "status": "fail"
+          },
+          "machine_id": {
+            "detail": "missing machine-ID lookup path",
+            "status": "fail"
+          },
+          "pid_limit": {
+            "detail": "no container-level PID cap",
             "status": "pass"
           },
           "private_tmp": {
@@ -544,7 +701,9 @@
           },
           "configured": {
             "cgroup_namespace": "private",
-            "env_present": [],
+            "env_present": [
+              "SHELL"
+            ],
             "hostname_matches_host": true,
             "ipc_namespace": "host",
             "mounts": {
@@ -555,11 +714,12 @@
               "/etc/hosts <- /etc/hosts (bind ro)": 1,
               "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
               "/tmp <- /tmp (bind rw)": 1,
+              "/var/log/journal <- volume (volume rw)": 1,
               "<other> <- $HOME/<child> (bind ro)": 3,
               "<other> <- / (bind rw)": 1,
               "<other> <- <other> (bind ro)": 1,
               "<other> <- <other> (bind rw)": 2,
-              "<other> <- volume (volume rw)": 3
+              "<other> <- volume (volume rw)": 2
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -571,8 +731,11 @@
             "working_directory": "/"
           },
           "desktop_user_exec": {
+            "cgroup_root_pids_max": "max",
             "cwd_is_home": false,
-            "env_present": [],
+            "env_present": [
+              "SHELL"
+            ],
             "gid": 1000,
             "groups": [
               1000,
@@ -586,8 +749,17 @@
               "/dev": true,
               "/dev/shm": true,
               "/etc/localtime": true,
+              "/etc/machine-id": true,
+              "/etc/pki/ca-trust/extracted": false,
+              "/etc/pki/tls/certs": false,
+              "/etc/ssl/certs": false,
               "/run/dbus/system_bus_socket": false,
               "/run/host": true,
+              "/run/libvirt": false,
+              "/run/media": true,
+              "/run/systemd/journal/dev-log": false,
+              "/run/systemd/journal/socket": false,
+              "/run/udev/data": false,
               "/tmp": true,
               "/tmp/.X11-unix": false,
               "/usr/local/share/fonts": true,
@@ -597,7 +769,8 @@
               "/usr/local/share/themes": true,
               "/usr/share/fonts": false,
               "/usr/share/icons": false,
-              "/usr/share/themes": false
+              "/usr/share/themes": false,
+              "/var/lib/dbus/machine-id": false
             },
             "nofile": [
               524288,
@@ -641,6 +814,10 @@
       "direct": {
         "app_version": "6.28899.6",
         "checks": {
+          "ca_bundle": {
+            "detail": "OpenSSL loaded the host bundle's CA certificates",
+            "status": "pass"
+          },
           "font_bopomofo": {
             "detail": "sample rendered with zero unknown glyphs",
             "status": "pass"
@@ -657,6 +834,18 @@
             "detail": "opened host-accessible GPU nodes read/write",
             "status": "pass"
           },
+          "locale": {
+            "detail": "host locale categories and character map available",
+            "status": "pass"
+          },
+          "machine_id": {
+            "detail": "both guest lookups use the deployment host's machine-ID file",
+            "status": "pass"
+          },
+          "pid_limit": {
+            "detail": "no container-level PID cap",
+            "status": "pass"
+          },
           "private_tmp": {
             "detail": "separate root-owned sticky /tmp mount",
             "status": "pass"
@@ -670,8 +859,8 @@
             "status": "pass"
           },
           "timezone": {
-            "detail": "offset differs from host at a fixed instant",
-            "status": "fail"
+            "detail": "offsets match host at both fixed instants",
+            "status": "pass"
           },
           "tpm": {
             "detail": "opened TPM resource manager read/write",
@@ -682,7 +871,7 @@
             "status": "pass"
           }
         },
-        "image_id": "d4f36431b924f7e60b064256863b2e09ed06a5718d0460dbedcf58a4a7003b19",
+        "image_id": "29210fc0de299589ad3107ec0f495f8de925f9316d70b7fe7c8697bbd247e5aa",
         "observations": {
           "app_process": {
             "cwd": "$HOME",
@@ -702,11 +891,18 @@
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -716,16 +912,29 @@
               "$HOME <- $HOME (bind rw)": 1,
               "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
               "/dev <- /dev (bind rw)": 1,
+              "/etc/machine-id <- /etc/machine-id (bind ro)": 1,
+              "/etc/pki/ca-trust/extracted <- /etc/pki/ca-trust/extracted (bind ro)": 1,
+              "/etc/pki/tls/certs <- /etc/pki/tls/certs (bind ro)": 1,
+              "/etc/ssl/certs <- /etc/ssl/certs (bind ro)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/run/devsetup-desktop-assets/cursor-3 <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-1/icons <- <other> (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/icons <- /usr/share/icons (bind ro)": 1,
+              "/run/devsetup-desktop-assets/data-3/themes <- /usr/share/themes (bind ro)": 1,
+              "/run/media <- /run/media (bind rw)": 1,
+              "/run/systemd/journal/dev-log <- /run/systemd/journal/dev-log (bind ro)": 1,
+              "/run/systemd/journal/socket <- /run/systemd/journal/socket (bind ro)": 1,
+              "/run/udev/data <- /run/udev/data (bind ro)": 1,
               "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
               "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
               "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1,
               "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
-              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/var/lib/dbus/machine-id <- /etc/machine-id (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
-            "pids_limit": 2048,
+            "pids_limit": -1,
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
@@ -737,15 +946,23 @@
             "working_directory": "$HOME"
           },
           "desktop_user_exec": {
+            "cgroup_root_pids_max": "max",
             "cwd_is_home": true,
             "env_present": [
               "DBUS_SESSION_BUS_ADDRESS",
               "DISPLAY",
+              "LANG",
+              "LOGNAME",
+              "SHELL",
               "SSH_AUTH_SOCK",
+              "USER",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XCURSOR_PATH",
               "XDG_CACHE_HOME",
+              "XDG_CONFIG_HOME",
               "XDG_CURRENT_DESKTOP",
+              "XDG_DATA_DIRS",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
             ],
@@ -756,14 +973,23 @@
               65534,
               65534
             ],
-            "locale_charmap": "ASCII",
+            "locale_charmap": "UTF-8",
             "login_shell": "/bin/bash",
             "mountpoints": {
               "/dev": true,
               "/dev/shm": true,
               "/etc/localtime": false,
+              "/etc/machine-id": true,
+              "/etc/pki/ca-trust/extracted": true,
+              "/etc/pki/tls/certs": true,
+              "/etc/ssl/certs": true,
               "/run/dbus/system_bus_socket": true,
               "/run/host": false,
+              "/run/libvirt": false,
+              "/run/media": true,
+              "/run/systemd/journal/dev-log": true,
+              "/run/systemd/journal/socket": true,
+              "/run/udev/data": true,
               "/tmp": true,
               "/tmp/.X11-unix": true,
               "/usr/local/share/fonts": true,
@@ -773,7 +999,8 @@
               "/usr/local/share/themes": false,
               "/usr/share/fonts": true,
               "/usr/share/icons": false,
-              "/usr/share/themes": false
+              "/usr/share/themes": false,
+              "/var/lib/dbus/machine-id": true
             },
             "nofile": [
               524288,
@@ -784,8 +1011,8 @@
               250535
             ],
             "timezone_offsets": [
-              0,
-              0
+              28800,
+              28800
             ],
             "tmp_mode": "0o1777",
             "tmp_uid": 0,
@@ -796,7 +1023,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "ubuntu"
+            "user": "scottt"
           },
           "entrypoint_process": {
             "cwd": "$HOME",
@@ -818,7 +1045,9 @@
         "observations": {
           "configured": {
             "cgroup_namespace": "private",
-            "env_present": [],
+            "env_present": [
+              "SHELL"
+            ],
             "hostname_matches_host": true,
             "ipc_namespace": "host",
             "mounts": {
@@ -829,10 +1058,11 @@
               "/etc/hosts <- /etc/hosts (bind ro)": 1,
               "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
               "/tmp <- /tmp (bind rw)": 1,
+              "/var/log/journal <- volume (volume rw)": 1,
               "<other> <- / (bind rw)": 1,
               "<other> <- <other> (bind ro)": 4,
               "<other> <- <other> (bind rw)": 2,
-              "<other> <- volume (volume rw)": 3
+              "<other> <- volume (volume rw)": 2
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -850,6 +1080,10 @@
   },
   "host": {
     "checks": {
+      "ca_bundle": {
+        "detail": "host public TLS bundle unavailable",
+        "status": "unobserved"
+      },
       "font_bopomofo": {
         "detail": "sample rendered with zero unknown glyphs",
         "status": "pass"
@@ -864,6 +1098,18 @@
       },
       "gpu": {
         "detail": "host resource reference not supplied",
+        "status": "unobserved"
+      },
+      "locale": {
+        "detail": "host locale reference unavailable",
+        "status": "unobserved"
+      },
+      "machine_id": {
+        "detail": "deployment host has no initialized machine ID",
+        "status": "unobserved"
+      },
+      "pid_limit": {
+        "detail": "host reference",
         "status": "unobserved"
       },
       "private_tmp": {
@@ -892,13 +1138,17 @@
       }
     },
     "observations": {
+      "cgroup_root_pids_max": null,
       "cwd_is_home": true,
       "env_present": [
         "DBUS_SESSION_BUS_ADDRESS",
         "DISPLAY",
         "LANG",
+        "LOGNAME",
         "QT_IM_MODULE",
+        "SHELL",
         "SSH_AUTH_SOCK",
+        "USER",
         "WAYLAND_DISPLAY",
         "XAUTHORITY",
         "XDG_CURRENT_DESKTOP",
@@ -920,8 +1170,17 @@
         "/dev": true,
         "/dev/shm": true,
         "/etc/localtime": false,
+        "/etc/machine-id": false,
+        "/etc/pki/ca-trust/extracted": false,
+        "/etc/pki/tls/certs": false,
+        "/etc/ssl/certs": false,
         "/run/dbus/system_bus_socket": false,
         "/run/host": false,
+        "/run/libvirt": false,
+        "/run/media": false,
+        "/run/systemd/journal/dev-log": false,
+        "/run/systemd/journal/socket": false,
+        "/run/udev/data": false,
         "/tmp": true,
         "/tmp/.X11-unix": false,
         "/usr/local/share/fonts": false,
@@ -931,7 +1190,8 @@
         "/usr/local/share/themes": false,
         "/usr/share/fonts": false,
         "/usr/share/icons": false,
-        "/usr/share/themes": false
+        "/usr/share/themes": false,
+        "/var/lib/dbus/machine-id": false
       },
       "nofile": [
         1024,

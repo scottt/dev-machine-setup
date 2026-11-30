@@ -1,9 +1,9 @@
 # Finish desktop runtime compatibility on evox1
 
 Antigravity, ChatGPT and Claude are running the qualified images from tt0.
-Their installed launcher matches the repository, shares the host's system
+Their installed shared launcher matches the repository, shares the host's system
 fonts and Fontconfig indexes read-only, and writes cache misses privately.
-Image builds, rollout, rollback records, the comparison tool and the ten
+Image builds, rollout, rollback records, the comparison tool and the fourteen
 desktop-user capability checks are in place.
 
 ## Remaining work
@@ -15,7 +15,7 @@ desktop-user capability checks are in place.
   capability failures. Preserve the earlier evidence in Git. Two byte-identical captures show nine
   passing direct checks per app and the three remaining timezone failures.
   The inventory records all 32 changes, including five legacy font results.
-- [ ] **Resolve timezone, locale and PID limits.** Compare the graphical
+- [x] **Resolve timezone, locale and PID limits.** Compare the graphical
   session with the three direct runtimes and retained Distrobox evidence.
   Exercise winter and summer offsets, locale availability and character
   encoding, and the effective cgroup PID limit. Implement host or Distrobox
@@ -23,17 +23,17 @@ desktop-user capability checks are in place.
   in disposable containers before updating the live launchers or images.
   All three candidates passed on evox1, including a Taiwanese time-category
   override. Claude candidate `4ea2050cc9eb` contains Ubuntu's locale data.
-  Live rollout and a refreshed audit are pending. Batch compatible launcher
-  changes into one restart per open app.
-- [ ] **Resolve identity, lookup paths and desktop assets.** Compare passwd
+  The final Claude image includes those locales. The live audit passed in
+  all three apps after one batched restart each.
+- [x] **Resolve identity, lookup paths and desktop assets.** Compare passwd
   name, shell, numeric IDs, CWD, app-spawned commands and XDG lookup paths.
   Exercise a host theme, icon fallback and cursor through toolkit lookups.
   Record a rationale for each deliberate difference and fix regressions.
   Keep Claude's Git availability an observation. Qualified the account and
   GTK/Xcursor fixes on evox1, including the packaged icons and an actual
   Electron-spawned shell in Antigravity. Claude candidate `29210fc0de29`
-  includes both regional support and the Ubuntu SVG loader. Live rollout
-  and inventory dispositions after activation remain pending.
+  includes both regional support and the Ubuntu SVG loader. The final
+  live baseline records its activation and all three verified accounts.
 - [ ] **Exercise the remaining desktop integrations.** Verify an external
   workspace through a plugin or file picker, portal and host file opening,
   Traditional Chinese input through the desktop IME, and a clean-profile
@@ -55,7 +55,11 @@ desktop-user capability checks are in place.
   It has no mounted removable disk or system libvirt service. Machine-ID
   selection for the paired apps is the host's stable identity, per the
   desktop user. All three candidates also passed loopback proxy/bypass and
-  negative/positive TLS controls. Live rollout and session verification remain.
+  negative/positive TLS controls. Activated the shared launcher and all three
+  pins. The post-restart logs confirm Antigravity SSH to tt0, authenticated
+  Claude, and an active ChatGPT tt0 SSH session. ChatGPT rediscovered its
+  paired Remote Control host with auto-connect off; verification of a
+  connection through the existing pairing is pending.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the

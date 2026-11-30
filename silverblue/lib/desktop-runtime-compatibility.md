@@ -1,27 +1,54 @@
 # Desktop runtime compatibility on evox1
 
-The follow-up audit inspected all three direct Podman containers and the
-three retained Distrobox definitions. The retained Antigravity and ChatGPT
-containers were running, so their effective mounts and user settings
-were also checked. The retained Claude container was stopped. Its creation settings and retained root filesystem supplied
-configuration and package evidence. Live Claude Distrobox behavior was unavailable. The audit did not restart any app.
+The current evox1 baseline covers three running direct Podman apps and
+three retained Distrobox definitions. Antigravity and ChatGPT have live
+legacy exec evidence. Claude's stopped legacy container supplies creation
+settings and retained filesystem evidence. Historical observations below
+identify the baseline or candidate they describe.
 
 | Surface | Disposition | Evidence and remaining verification |
 | --- | --- | --- |
 | Runtime lifecycle | **Intentional.** Start the app directly as the desktop UID and remove its container on exit. Distrobox bootstraps and retains a separate container. Podman requires private PID for its `--init`, so host PID replaces that launch option. | All three apps passed tray Quit, captured process cleanup, and reopen after the namespace change. Local activation, rollback, and timer-driven updates were tested during the migration. |
 | Host process visibility | **Matched by request.** Both use host PID. | Confirmed in all six container definitions and by namespace ID in the direct probes. Antigravity's two `message-peer` processes ran. Other plugins that enumerate host processes were outside that test. |
 | IPC and shared memory | **Matched by request.** Both use host IPC. | Host IPC is set in all six definitions. Disposable direct runs used the host `/dev/shm` inode. |
-| Resource limits | **Unaccepted drift.** Distrobox sets unlimited PIDs. Direct Podman inherits a 2,048 PID limit. | All three pairs showed this difference. The direct probes reported a 524288 open-file limit and 250535 max processes per user. The original comparison found matching rlimits. The cgroup PID cap is separate and still needs a decision or an explicit parity setting. |
+| Resource limits | **Matched.** Set an unlimited container PID limit, subject to ancestor and kernel limits. | Every live direct container and both running legacy containers report `pids.max=max`. The previous direct cap was 2,048. |
 | Rootless confinement, devices and groups | **Matched by request.** Both run rootless with privileged device visibility. Direct Podman seeds host supplementary groups explicitly. | All three live app PIDs had the host UID/GID and supplementary groups. Radeon Vulkan, AV1, OpenCL and TPM-backed ChatGPT pairing passed. Distrobox also has optional proprietary NVIDIA library integration. There is no direct equivalent configured, and NVIDIA was outside the Radeon test. |
-| Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, an explicit list of external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. All three candidate GTK file choosers selected a configured external workspace file on evox1; the negative control hid the same file. |
-| User name, shell and working directory | **Mixed.** Direct launch deliberately starts in the canonical home. Distrobox can translate an external caller CWD through `/run/host`. The image's passwd name and shell are incidental. | All three app processes started in the host home. The host and both live legacy containers resolve the UID as `scottt` with Bash. Direct Fedora apps resolve `scottt` with `/bin/sh`. Legacy Claude’s passwd file maps UID 1000 to `scottt` with `/usr/bin/bash`. Direct Claude’s Ubuntu image maps it to `ubuntu` with `/bin/bash`. Same UID and home are verified. Login-shell and app-spawned tool behavior still need an explicit parity decision. |
+| Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, desktop removable media, an explicit list of other external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. All three candidate GTK file choosers selected a configured external workspace file on evox1; the negative control hid the same file. |
+| User name, shell and working directory | **Host account, canonical home CWD.** Resolve the mapped UID to the deployment user and carry the supported host shell. Distrobox can also translate a caller’s external CWD. | All three live apps resolve the account as `scottt` with Bash. The disposable shell and SSH child checks passed. See account qualification below. |
 | Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The post-rollout baseline records all three live apps passing the font probes. The desktop user visually confirmed the Submit glyph in the updated Antigravity permission prompt on evox1. |
-| Themes, icons and cursors | **Unaccepted drift.** Distrobox maps host theme and icon directories. Direct launch has no equivalent mounts. | Confirmed in both running legacy containers and the direct mount checks. App tray assets work via the shared runtime directory. That only verifies each app's own tray icon. Host icon fallbacks, cursor themes, and custom GTK themes remain unverified. |
-| SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH. Git was absent from the standard binary directories in legacy Claude and from direct Claude’s exec PATH. Claude’s 6.28899.6 Debian package declares no Git dependency, and the image explicitly installs the recommended `openssh-client`. Track Git as an observation. The XDG search-path differences remain open. |
-| Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. On tt0 all three candidate apps committed Traditional Chinese with the host Chewing engine. evox1 has Chewing configured. See the host proxy and TLS qualification below. |
+| Themes, icons and cursors | **Host artwork plus packaged app assets.** Preserve lookup order and make host themes, icons and cursors available to the native toolkit. | All three images passed external GTK CSS, hicolor fallback, packaged icon and Xcursor selection checks. The live launchers carry the qualified mounts. |
+| SSH agent and environment forwarding | **Scoped forwarding.** Share the host agent and desktop settings, retain image-native executables, and preserve configured XDG lookup order. | All three direct apps passed the agent protocol check. Antigravity restored its connection to tt0. Both Fedora apps have Git and SSH. Both Claude images lack Git in the inspected locations. The Claude package declares no Git dependency and the image provides OpenSSH. |
+| Locale, timezone, input and network settings | **Use session regional settings, native Wayland input, host proxies and the host public TLS bundle.** | All three live checks matched en_US.UTF-8 and UTC+8 in winter and summer. The mixed locale, Chewing and loopback proxy/TLS exercises are recorded below. |
 | Host helpers and UI integration | **Intentional replacement.** Use the app-specific desktop entry and a host browser helper instead of Distrobox export and its general host-exec wrapper. | The live host resolves `antigravity:`, `claude:`, and `codex:` to their packaged desktop entries. Restart and sign-in tests covered the live URI flow. Session bus, audio and keyring were checked previously. The candidate opener and the host OpenFile portal passed separate real-viewer tests. See the workspace qualification below. |
-| Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
+| Other host integration | **Explicit host resources.** Bind host identity, device metadata, media and log sockets. Use the host services for management. | The legacy and direct system-path policies, tests and hardware availability are itemized below. Both guest machine-ID paths in each live container resolve to evox1’s file. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
+
+## Activated deployment on evox1, 2026-11-30
+
+All three apps exited through tray Quit, restarted once through their normal
+launcher, and registered their tray items again. Running, pinned and latest
+image IDs agree with tt0: Antigravity `00cc5ec06a23`, ChatGPT `a2d2f8ff617b`
+and Claude `29210fc0de29`. The installed runtime and shared opener match
+this repository. The evox1 Antigravity installer also retains its preexisting
+legacy desktop-icon customization. All three user update timers are scheduled.
+
+Two byte-identical captures from the graphical user manager passed all 14
+required checks in each app. Against the preceding baseline there were 163
+changed observations: 106 direct, 41 legacy and 16 host. The direct changes
+cover the new read-only resources, media and artwork mounts, expanded
+environment-name coverage, identity, UTF-8, timezone, PID limits and four
+new checks. The host and retained legacy entries also gained named paths and
+new reference results. The two running legacy exec contexts retained their
+original CA sets and locale behavior. They share the host's system machine
+ID but do not provide the two direct-style file binds. The stopped legacy
+Claude supplied configured observations. [Reviewed live baseline](desktop-runtime-baselines/evox1.json)
+
+After the machine-ID change, Claude reported a logged-in, authenticated
+session. Antigravity restored its SSH connection to tt0 and ChatGPT resumed
+its tt0 SSH app-server session. ChatGPT rediscovered one paired Remote
+Control host. Auto-connect was disabled, and that separate route initially
+reported disconnected with no error. The same runtime launcher also resolved
+tt0's own machine ID in a disposable test there.
 
 ## Host proxy and public TLS trust
 
@@ -119,7 +146,7 @@ With keep-id alone, the Fedora images synthesized `/bin/sh` and Ubuntu's
 stock UID 1000 entry won the lookup, returning `ubuntu` and `/home/ubuntu`.
 Specifying a Podman passwd entry alone reproduced the Ubuntu collision.
 
-The candidate makes the mapped user's login name, home, working directory
+The deployed launcher makes the mapped user's login name, home, working directory
 and shell consistent for NSS and environment lookups. Ubuntu's unused stock
 UID 1000 owned only its skeleton home, so the image removes that account.
 The launcher preserves Bash and sh login paths, using packaged Bash when the
@@ -153,7 +180,7 @@ Claude image provided only C, C.utf8 and POSIX. Both retained running
 Distrobox containers reported UTC+8 and a local cgroup `pids.max` of `max`;
 the three direct containers reported UTC and 2048.
 
-The candidate launcher sets Podman's local timezone and unlimited container
+The deployed launcher sets Podman's local timezone and unlimited container
 PID limit, and passes the graphical session's locale variables, including
 individual category overrides. Claude packages Ubuntu's native `locales-all`.
 All three disposable candidates on evox1 matched the host's UTC+8 offsets
@@ -267,7 +294,7 @@ legacy exec results also changed. Antigravity lost all three samples and
 ChatGPT lost both Chinese samples. These are observations of the retained
 containers' current exec context. The cause of the legacy change is unverified.
 The legacy Claude container remained stopped. The earlier snapshot remains
-the historical migration reference. [Current baseline](desktop-runtime-baselines/evox1.json)
+the historical migration reference. Git commit `1635060` retains the ten-check snapshot.
 
 ## System font qualification
 
@@ -344,12 +371,12 @@ session bus, verify the direct app's private sticky `/tmp`, and compare winter
 and summer timezone offsets with the host. GPU and TPM checks open the device
 nodes the desktop user can open on the host. These checks cover access, while
 the graphics, compute and pairing exercises above cover end-to-end behavior.
-Sign-in, tray actions, actual Electron text rendering, input methods and plugin
-handoff still need app-level evidence. Theme and icon selection, proxy and
-trust-store behavior, generic host file opening and clean-profile upgrades
-also remain outside these probes.
+The recurring checks also verify session locale categories, the cgroup PID
+cap, system PEM roots and both machine-ID lookup paths. Separate toolkit,
+workspace, network and headless-GUI tests above cover interactions that need
+fixtures or a compositor.
 
-Run the two offline test suites with system Python. The live font control
+Run the offline test suites with system Python. The live font control
 accepts `antigravity` (default), `chatgpt`, or `claude`. It uses three disposable containers from the running
 or selected deployment image. It checks the host font file list with the host
 cache available and hidden, verifies a forced miss writes privately, and

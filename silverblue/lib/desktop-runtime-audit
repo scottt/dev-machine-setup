@@ -44,7 +44,7 @@ SYSTEM_PATHS = set("""
 
 
 def path_label(path):
-    if path in SYSTEM_PATHS:
+    if path in SYSTEM_PATHS or re.fullmatch(r"/run/devsetup-desktop-assets/(?:data-[0-9]+/(?:icons|themes)|cursor-[0-9]+)", path):
         return path
     # On Silverblue Podman may resolve /usr/local to /var/usrlocal in a bind source.
     if path == os.path.realpath("/usr/local/share/fonts"):
