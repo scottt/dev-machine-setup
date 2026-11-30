@@ -1,0 +1,243 @@
+#!/usr/bin/python3
+"""Exercise real Claude background workers under disposable systemd user units."""
+import argparse
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import pwd
+import shlex
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+
+
+def call(*args, **kwargs):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=30, **kwargs).stdout.strip()
+
+
+def wait(get, description, seconds=15):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = get()
+        if value:
+            return value
+        time.sleep(0.15)
+    raise RuntimeError(f"timed out waiting for {description}")
+
+
+def identity(pid):
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()
+        return None if fields[0] == "Z" else fields[19]
+    except FileNotFoundError:
+        return None
+
+
+# The real agent sends a Messages request to loopback. Release its response
+# only after systemd has replaced the supervisor. No account or model is used.
+PROMPT = "killmode-fixture-hello"
+ANSWER = "KILLMODE_FIXTURE_COMPLETED"
+
+
+@contextmanager
+def held_response():
+    requested = threading.Event()
+    release = threading.Event()
+
+    class Messages(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            if self.path.split("?")[0] != "/v1/messages":
+                self.send_error(404)
+                return
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if PROMPT in json.dumps(request.get("messages", [])):
+                requested.set()
+                release.wait(timeout=60)
+            message = {
+                "id": "msg_fixture", "type": "message", "role": "assistant", "model": request["model"],
+                "content": [], "stop_reason": None, "stop_sequence": None,
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+            if request.get("stream"):
+                events = [
+                    ("message_start", {"message": message}),
+                    ("content_block_start", {"index": 0, "content_block": {"type": "text", "text": ""}}),
+                    ("content_block_delta", {"index": 0, "delta": {"type": "text_delta", "text": ANSWER}}),
+                    ("content_block_stop", {"index": 0}),
+                    ("message_delta", {"delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                                       "usage": {"output_tokens": 1}}),
+                    ("message_stop", {}),
+                ]
+                body = "".join(f"event: {kind}\ndata: {json.dumps(dict(type=kind, **fields))}\n\n"
+                               for kind, fields in events).encode()
+                mime = "text/event-stream"
+            else:
+                message.update(content=[{"type": "text", "text": ANSWER}], stop_reason="end_turn")
+                body = json.dumps(message).encode()
+                mime = "application/json"
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # A killed worker closes its in-flight request.
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", requested, release
+        finally:
+            release.set()
+            server.shutdown()
+            thread.join()
+
+
+def transcript_completed(config, session):
+    for file in (config / "projects").rglob(f"{session}.jsonl"):
+        for line in file.read_text().splitlines():
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # The worker may be appending.
+            if record.get("type") == "assistant":
+                if any(block.get("text") == ANSWER for block in record["message"]["content"]):
+                    return True
+    return False
+
+
+def trial(exe, mode, event):
+    unit = f"claude-kill-test-{uuid.uuid4().hex[:12]}.service"
+    with tempfile.TemporaryDirectory(prefix="claude-worker-") as directory, held_response() as endpoint:
+        url, requested, release = endpoint
+        root = Path(directory).resolve()
+        home, config, runtime, work = [root / p for p in ("home", "config", "rt", "work")]
+        for path in (home, config, runtime, work):
+            path.mkdir(mode=0o700)
+        (config / ".claude.json").write_text(json.dumps({
+            "hasCompletedOnboarding": True,
+            "customApiKeyResponses": {"approved": ["local-fixture-only"], "rejected": []},
+            "projects": {str(work): {"hasTrustDialogAccepted": True}},
+        }))
+        env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(config), XDG_RUNTIME_DIR=str(runtime),
+                   USER=pwd.getpwuid(os.getuid()).pw_name, PATH="/usr/bin:/bin", SHELL="/bin/bash",
+                   ANTHROPIC_API_KEY="local-fixture-only", ANTHROPIC_BASE_URL=url,
+                   DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        ctl = ["systemctl", "--user"]
+        def get_main():
+            return int(call(*ctl, "show", unit, "-p", "MainPID", "--value"))
+
+        roster = config / "daemon" / "roster.json"
+        def read_roster():
+            try:
+                return json.loads(roster.read_text())
+            except (FileNotFoundError, json.JSONDecodeError):
+                return {}
+
+        # Hold until the test releases the job. Record shell PID and sequence so a
+        # newly spawned replacement cannot masquerade as continuity.
+        heartbeat = work / "heartbeat"
+        heartbeat.write_text("""#!/bin/bash
+set -eu
+echo $$ > payload.pid
+for ((n=1; n<=900; n++)); do
+    echo "$n" >> beats
+    if [[ -e release ]]; then echo "$$" > completed; exit 0; fi
+    sleep 0.1
+done
+exit 1
+""")
+        heartbeat.chmod(0o755)
+        worker = payload = agent = None
+        isolated_env = [f"{k}={v}" for k, v in env.items()]
+        call("systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
+             "--property=Type=exec", f"--property=WorkingDirectory={work}",
+             f"--property=KillMode={mode}", "--property=Restart=on-failure",
+             "--property=RestartSec=250ms", "--property=TimeoutStopSec=3",
+             "/usr/bin/env", "-i", *isolated_env, str(exe), "daemon", "run")
+        try:
+            first = get_main()
+            wait(lambda: read_roster().get("supervisorPid") == first, "isolated supervisor")
+            call(str(exe), "--bg", "--exec", shlex.quote(str(heartbeat)), cwd=work, env=env)
+            wait(lambda: (work / "beats").exists(), "first heartbeat")
+            workers = read_roster()["workers"]
+            assert len(workers) == 1
+            job, meta = next(iter(workers.items()))
+            worker = (meta["pid"], identity(meta["pid"]))
+            shell = int((work / "payload.pid").read_text())
+            payload = (shell, identity(shell))
+            assert worker[1] and payload[1]
+            group = call(*ctl, "show", unit, "-p", "ControlGroup", "--value")
+            for pid, _ in (worker, payload):
+                assert Path(f"/proc/{pid}/cgroup").read_text().strip().endswith(":" + group)
+            call(str(exe), "--bg", PROMPT, cwd=work, env=env)
+            if not requested.wait(20):
+                raise RuntimeError("Claude agent did not reach fixture endpoint")
+            agents = {k: v for k, v in read_roster()["workers"].items() if k != job}
+            assert len(agents) == 1
+            agent_job, agent_meta = next(iter(agents.items()))
+            agent = (agent_meta["pid"], identity(agent_meta["pid"]))
+            assert agent[1] and Path(f"/proc/{agent[0]}/cgroup").read_text().strip().endswith(":" + group)
+            before = len((work / "beats").read_text().splitlines())
+            if event == "main-crash":
+                call(*ctl, "kill", "--kill-whom=main", "--signal=SIGKILL", unit)
+            else:
+                call(*ctl, "restart", unit)
+            def replacement():
+                pid = get_main()
+                return pid if pid and pid != first and read_roster().get("supervisorPid") == pid else None
+            second = wait(replacement, "replacement supervisor")
+            same = identity(worker[0]) == worker[1] and identity(shell) == payload[1]
+            same_agent = identity(agent[0]) == agent[1]
+            if same_agent:
+                def adopted_agent():
+                    entry = read_roster().get("workers", {}).get(agent_job, {})
+                    return entry.get("pid") == agent[0] and entry.get("sessionId") == agent_meta["sessionId"]
+                wait(adopted_agent, "same agent worker in replacement roster")
+            release.set()
+            if same_agent:
+                wait(lambda: transcript_completed(config, agent_meta["sessionId"]), "committed assistant response")
+            recovered = False
+            if same:
+                def adoption():
+                    entry = read_roster().get("workers", {}).get(job, {})
+                    return entry.get("pid") == worker[0] and entry.get("sessionId") == meta["sessionId"]
+                wait(adoption, "same session in replacement roster")
+                wait(lambda: len((work / "beats").read_text().splitlines()) > before, "heartbeat after handoff")
+                (work / "release").touch()
+                wait(lambda: (work / "completed").exists(), "task completion")
+                recovered = int((work / "completed").read_text()) == shell
+            print(f"{mode} {event}: supervisor {first}->{second}, worker {worker[0]}, "
+                  f"payload {shell}, heartbeat completed={recovered}, agent {agent[0]}, "
+                  f"assistant response completed={same_agent}", flush=True)
+            expected = mode == "process"
+            assert same_agent == expected and recovered == expected
+            if not expected:
+                assert all(identity(pid) != started for pid, started in (worker, payload, agent))
+                assert not transcript_completed(config, agent_meta["sessionId"])
+        finally:
+            release.set()
+            (work / "release").touch()
+            subprocess.run([*ctl, "stop", unit], stdout=subprocess.DEVNULL, check=False, timeout=15)
+            for proc in (payload, worker, agent):
+                if proc and proc[1] and identity(proc[0]) == proc[1]:
+                    os.kill(proc[0], signal.SIGKILL)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("claude", type=Path, help="absolute path to the staged Claude binary")
+    args = parser.parse_args()
+    for mode in ("control-group", "process"):
+        for event in ("main-crash", "service-restart"):
+            trial(args.claude.resolve(strict=True), mode, event)

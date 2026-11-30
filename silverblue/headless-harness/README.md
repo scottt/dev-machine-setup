@@ -58,3 +58,38 @@ SSH are separate routes. To roll back the service, select the prior staged
 Codex ID or remove this specific drop-in and reload to restore the base unit.
 Service restarts can interrupt turns. Keep the original Homebrew installation
 available until the old process has exited and the new pairing check passes.
+
+## Claude background sessions and systemd
+
+On tt0, keep Claude's on-demand supervisor. Selecting a release prepares
+the executable for new invocations. An existing supervisor can still receive
+new jobs. To move those jobs to a new release, drain the old supervisor and
+verify the next supervisor's executable. Keep the old release while it owns
+live workers.
+
+On 2026-11-30, the following test ran against the staged Claude Code 2.1.332
+on tt0. Each case ran `claude daemon run` in a fresh systemd user unit with
+`Restart=on-failure`, and started both a `claude --bg --exec` shell job
+and a `claude --bg` agent. The agent held an in-flight model request on a
+local fixture using a disposable home and synthetic key.
+
+| User-unit KillMode | Supervisor event | Shell job | In-flight agent turn |
+| --- | --- | --- | --- |
+| `control-group` | SIGKILL of main PID, automatic restart | Killed | Killed |
+| `control-group` | `systemctl --user restart` | Killed | Killed |
+| `process` | SIGKILL of main PID, automatic restart | Adopted and finished | Adopted and finished |
+| `process` | `systemctl --user restart` | Adopted and finished | Adopted and finished |
+
+To repeat with a staged binary on a Linux host running a systemd user manager:
+
+```bash
+./test-claude-kill-mode ~/.local/share/headless-harness/claude/current/bin/claude
+```
+
+The test checks the replacement supervisor PID, original worker PIDs and
+start times, roster session IDs, the shell completion marker and the agent's
+persisted assistant response. If you install a permanent user service and
+need live jobs to survive supervisor restarts, use `KillMode=process`.
+A deliberate service stop can also leave workers running. Drain or explicitly
+stop those jobs for a complete shutdown. Re-run the test for new releases.
+These results cover same-version supervisor replacement on a running host.
