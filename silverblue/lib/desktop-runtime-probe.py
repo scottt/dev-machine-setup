@@ -30,7 +30,7 @@ MOUNT_POINTS = (
     "/usr/local/share/fonts/host-system", "/usr/local/share/fonts/host-local",
     "/usr/local/share/themes", "/usr/local/share/icons", "/etc/localtime",
     "/usr/share/fonts", "/usr/share/themes", "/usr/share/icons",
-    "/run/udev/data", "/run/media", "/run/libvirt", "/etc/machine-id",
+    "/run/udev/data", "/run/media", "/run/libvirt", "/etc/machine-id", "/var/lib/dbus/machine-id",
     "/run/systemd/journal/socket", "/run/systemd/journal/dev-log",
     "/etc/pki/ca-trust/extracted", "/etc/pki/tls/certs", "/etc/ssl/certs",
 )
@@ -253,6 +253,32 @@ def locale_check(signature, reference):
     return result("fail", "locale unavailable or differs from host")
 
 
+def machine_id_reference():
+    for name in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            path = Path(name)
+            value = path.read_bytes().rstrip(b"\n")
+            if len(value) == 32 and value != b"0" * 32 and all(c in b"0123456789abcdef" for c in value):
+                info = path.stat()
+                return [info.st_dev, info.st_ino]
+        except OSError:
+            continue
+    return None
+
+
+def machine_id_check(reference):
+    if reference is None:
+        return result("unobserved", "deployment host has no initialized machine ID")
+    for name in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            info = os.stat(name)
+        except OSError:
+            return result("fail", "missing machine-ID lookup path")
+        if [info.st_dev, info.st_ino] != reference:
+            return result("fail", "guest lookup does not resolve to host machine-ID file")
+    return result("pass", "both guest lookups use the deployment host's machine-ID file")
+
+
 def ca_bundle_signature():
     try:
         ctx = ssl.create_default_context(cafile="/etc/ssl/certs/ca-certificates.crt")
@@ -292,6 +318,7 @@ def probe(app, host_offsets, host_resources):
     offsets = [time.localtime(instant).tm_gmtoff for instant in TIME_SAMPLES]
     tmp = os.stat("/tmp")
     resources = resource_observations(tmp)
+    resources["machine_id_inode"] = machine_id_reference()
     resources["ca_signature"] = ca_bundle_signature()
     charmap = exec_charmap(initial_env)
     resources["locale_signature"] = locale_signature(initial_env, charmap)
@@ -320,6 +347,7 @@ def probe(app, host_offsets, host_resources):
         # Match it for rendering, after observing the unmodified exec env.
         os.environ["XDG_CACHE_HOME"] = str(Path.home() / ".local/share" / f"{app}-gui-container-cache")
     checks = font_checks()
+    checks["machine_id"] = machine_id_check((host_resources or {}).get("machine_id_inode"))
     checks["ca_bundle"] = ca_bundle_check(resources["ca_signature"], (host_resources or {}).get("ca_signature"))
     checks["locale"] = locale_check(resources["locale_signature"], (host_resources or {}).get("locale_signature"))
     checks["pid_limit"] = pid_limit_check(pid_limit) if app else result("unobserved", "host reference")

@@ -33,7 +33,7 @@ class RuntimeProbeTest(unittest.TestCase):
         data = json.loads(output)
         self.assertEqual(set(data), {"checks", "observations"})
         self.assertEqual(set(data["checks"]), {"font_return", "font_bopomofo", "font_cjk", "timezone",
-                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit", "ca_bundle"})
+                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit", "ca_bundle", "machine_id"})
         self.assertIn("https_proxy", data["observations"]["env_present"])
         self.assertEqual(data["checks"]["ssh_agent"]["status"], "fail")
 

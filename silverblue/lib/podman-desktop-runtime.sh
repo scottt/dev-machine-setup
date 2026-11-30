@@ -103,6 +103,20 @@ desktop_trust_options() {
 	done
 }
 
+desktop_machine_id_options() {
+	local source destination identity
+	for source in "$@"; do
+		[[ -r "$source" ]] || continue
+		identity=$(<"$source")
+		[[ $identity =~ ^[0-9a-f]{32}$ && $identity != 00000000000000000000000000000000 ]] || continue
+		# libdbus can prefer its legacy path over /etc/machine-id on Ubuntu.
+		for destination in /etc/machine-id /var/lib/dbus/machine-id; do
+			desktop_options+=(--volume "$source:$destination:ro")
+		done
+		return 0
+	done
+}
+
 desktop_podman_options() {
 	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache login shell
 	home="$(realpath -e -- "$HOME")" || return
@@ -147,6 +161,7 @@ desktop_podman_options() {
 	desktop_ssh_agent_options "$runtime"
 	desktop_asset_options "$home"
 	desktop_trust_options
+	desktop_machine_id_options /etc/machine-id /var/lib/dbus/machine-id
 	# System fonts belong to the desktop host. An absent host directory must
 	# also hide any distribution fonts installed there by the image.
 	for path in /usr/share/fonts /usr/local/share/fonts; do

@@ -55,8 +55,14 @@ covers system PEM consumers. [Controlled network test](test-desktop-runtime-netw
 
 Both running legacy containers shared the host machine ID. In the deployed
 direct runtimes the Antigravity file was empty, while ChatGPT and Claude
-each saw a different ID from the host. The live identity decision is pending
-because these apps already have authenticated profiles and a paired device.
+each saw a different ID from the host. The desktop user selected
+the deployment host's stable ID for all three. The launcher reads the
+first initialized ID from the launching host's standard system or legacy
+D-Bus file and binds that file read-only at both guest lookup paths.
+With no initialized host ID it leaves the image defaults in effect. On
+evox1 all three candidates passed the inode comparison and the native
+libdbus lookup, including Ubuntu's distinct legacy file. The inventory
+never records the ID. This policy takes effect when a container starts.
 
 ## Traditional Chinese composition
 

@@ -168,6 +168,22 @@ printf '%s\\n' "${desktop_options[@]}"
             self.assertIn(expected, list(zip(options, options[1:])))
 
 
+class MachineIdTests(unittest.TestCase):
+    def test_deployment_host_supplies_both_machine_id_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "machine-id"
+            for value in ("", "uninitialized", "0" * 32, "abc123ef" * 4):
+                source.write_text(value + "\n")
+                result = subprocess.run(["bash", "-c", 'source "$1"; desktop_options=(); '
+                                         'desktop_machine_id_options "$2/missing" "$2/machine-id"; '
+                                         'for arg in "${desktop_options[@]}"; do echo "$arg"; done',
+                                         "machine-id-test", str(LIB / "podman-desktop-runtime.sh"), directory],
+                                        check=True, capture_output=True, text=True)
+                expected = ["--volume", f"{source}:/etc/machine-id:ro",
+                            "--volume", f"{source}:/var/lib/dbus/machine-id:ro"] if value == "abc123ef" * 4 else []
+                self.assertEqual(result.stdout.splitlines(), expected)
+
+
 class AgentSocketTests(unittest.TestCase):
     def test_session_agent_is_forwarded_even_when_launcher_has_no_agent(self):
         with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as agent:
