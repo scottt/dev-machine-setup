@@ -42,11 +42,13 @@ desktop-user capability checks are in place.
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the
   screen with a test profile, capture a screenshot and inspect the affected
   region. Use a separate session bus from the user's active GNOME session.
-- [ ] **Inventory Antigravity's upstream desktop entry points.** Inspect
+- [x] **Inventory Antigravity's upstream desktop entry points.** Inspect
   same-release macOS bundle and Windows installer metadata and compare it
   with the Linux tarball and installed desktop entries. Record URI schemes,
   file associations, actions and launch arguments with source evidence.
-  Test any proposed Linux registration against the Linux app.
+  The x64 2.36.0 artifacts shared the same Electron main code. The existing
+  URI handler covers the discovered Linux integration; no new association
+  or action was proposed. See the inventory for artifact links and findings.
 - [ ] **Close out the inventory.** Commit changes in focused chunks. Run the
   offline suites and the live comparison against the final reviewed baseline.
   Record the disposition and evidence for each inventory row, any explicitly

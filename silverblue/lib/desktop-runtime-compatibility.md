@@ -81,17 +81,26 @@ After the desktop user granted the host TPM ACL on `evox1`, live ChatGPT
 opened `/dev/tpmrm0` read/write. The desktop user then confirmed fresh
 Remote Control pairing from ChatGPT on `evox1` to Codex on `tt0`.
 
-## Antigravity upstream desktop integration follow-up
+## Antigravity upstream desktop entry points
 
-The inspected Antigravity 2.34.0 Linux tarball ships without a desktop
-entry. Inspect the equivalent upstream integration on macOS and Windows
-for the same release. On macOS, check the app bundle's `Info.plist` and
-installer metadata. On Windows, check installer registrations, shortcuts,
-and registry declarations. Inventory URI schemes, file associations,
-launch arguments, and app actions, then trace each to its Electron entry
-point where applicable. Check which entry points the Linux build supports
-and which ones our desktop entry or launcher should expose. Verify each
-proposed addition on Linux before adopting it.
+Inspected the three x64 Antigravity **App** packages for the deployed release
+`2.36.0-5596661662220288`. Their respective Electron archives contained a
+byte-identical `dist/main.js` (SHA-256
+`e4dd0d71d96f7fdcb5af5b86395cebac8d2367812604fa331429570a442fed69`).
+The IDE is a separate download. [Upstream release downloads](https://antigravity.google/download)
+
+| Platform | Package evidence |
+| --- | --- |
+| macOS | The disk image's `Antigravity.app/Contents/Info.plist` names executable `Antigravity`, bundle ID `com.google.antigravity` and a single URL scheme, `antigravity`, with role Editor. The plist contains no document types, exported/imported types or Services declarations. The Electron main process handles macOS `open-url` and installs a **New Window** Dock menu item that calls an internal window-creation function. [Disk image](https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/darwin-x64/Antigravity.dmg) |
+| Windows | The NSIS installer header contains Antigravity executable, shortcut, Start-menu directory and uninstall metadata, including `Antigravity.lnk` and the desktop-shortcut opt-out. Inspection found no static URL Protocol, shell-open command or file-extension registration in the installer header. The packaged main process checks and requests default protocol-client registration at runtime. This is static installer and application evidence; a Windows registry snapshot was outside this inspection. [Windows installer](https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/windows-x64/Antigravity-x64.exe) |
+| Linux | The tarball has no desktop entry. The common code derives the URI scheme from the app name and looks for the scheme URL in both startup arguments and subsequent instance activations. It also accepts `--ssh-host=<host>`. This requires a caller-supplied host. A URI takes precedence. [Linux archive](https://storage.googleapis.com/antigravity-public/antigravity-hub/2.36.0-5596661662220288/linux-x64/Antigravity.tar.gz) |
+
+Keep the existing Linux `x-scheme-handler/antigravity` association and URL
+argument forwarding. Fresh browser sign-in already exercised this route on
+evox1. The Dock item has no equivalent public new-window argument in the
+inspected main entry point. An ordinary second invocation focuses or shows
+the app window. No additional file association or desktop action emerged
+from this release. [Linux desktop entry](../antigravity-desktop/antigravity-gui.desktop)
 
 ## Pre-rollout evox1 capture, 2026-11-30
 
