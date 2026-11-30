@@ -48,6 +48,9 @@ desktop-user capability checks are in place.
   wrote it and read it back via the host. The headless host viewer opened
   all three relative file paths with the revised opener. A real OpenFile
   portal request displayed its chooser and opened the selected image.
+  On tt0, all three real candidate apps committed `奧` through native
+  Wayland and the desktop Hsu Bopomofo engine. evox1 has the Chewing
+  input source configured. Proxy, TLS trust and system paths remain open.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the
