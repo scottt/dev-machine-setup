@@ -1,18 +1,58 @@
-# Desktop runtime compatibility checks
+# Finish desktop runtime compatibility on evox1
 
-Compare the retained Distrobox environments on evox1 with the three direct
-Podman desktop apps. Keep measured behavior, the review decision, and the
-method of observation distinguishable.
+Antigravity, ChatGPT and Claude are running the qualified images from tt0.
+Their installed launcher matches the repository, shares the host's system
+fonts and Fontconfig indexes read-only, and writes cache misses privately.
+Image builds, rollout, rollback records, the comparison tool and the ten
+desktop-user capability checks are in place.
 
-| Work | Status | Verification |
-| --- | --- | --- |
-| Inspect the existing inventory and launcher | Complete | Confirmed container names, host font integration and previous hardware and session checks. |
-| Build a desktop-user probe | Complete | Nine tests passed with system Python, including Pango rendering and SSH agent replies. The probe also exercises Wayland, the desktop bus, private temporary storage and host-accessible GPU and TPM devices. |
-| Build a host collector and offline comparison | Complete | Ten offline tests passed, including the case where Electron overwrites the environment exposed through procfs. Two independent captures on evox1 were byte-identical. All three direct Electron main processes were identified. |
-| Integrate and run on evox1 | Complete | The same disposable Antigravity image rendered all three samples with the host font mount and failed all three without it. The final repeat produced zero drift, six capability failures and no incomplete direct checks. |
-| Reconcile inventory and document use | Complete | Committed the reviewed evox1 snapshot, documented the six failures and scope of the exec checks, and included the repeatable live font control. Claude Git parity and the UID-name difference are recorded separately. |
+## Remaining work
 
-The checked-in baseline describes the running apps before a relaunch with the
-font mounts. Refresh it after a reviewed runtime change. Account sign-in,
-Remote Control pairing and visual inspection of the actual permission prompt
-remain interactive acceptance checks.
+- [ ] **Refresh the deployment baseline.** Capture twice through the graphical
+  user manager. Compare against the committed pre-rollout snapshot and
+  review every changed observation before updating the JSON and inventory.
+  Record app image IDs, legacy observation availability and outstanding
+  capability failures. Preserve the earlier evidence in Git.
+- [ ] **Resolve timezone, locale and PID limits.** Compare the graphical
+  session with the three direct runtimes and retained Distrobox evidence.
+  Exercise winter and summer offsets, locale availability and character
+  encoding, and the effective cgroup PID limit. Implement host or Distrobox
+  parity under the agreed defaults, test failure cases and qualify the changes
+  in disposable containers before updating the live launchers or images.
+- [ ] **Resolve identity, lookup paths and desktop assets.** Compare passwd
+  name, shell, numeric IDs, CWD, app-spawned commands and XDG lookup paths.
+  Exercise a host theme, icon fallback and cursor through toolkit lookups.
+  Record a rationale for each deliberate difference and fix regressions.
+  Keep Claude's Git availability an observation.
+- [ ] **Exercise the remaining desktop integrations.** Verify an external
+  workspace through a plugin or file picker, portal and host file opening,
+  Traditional Chinese input through the desktop IME, and a clean-profile
+  launch and upgrade. Compare proxy and certificate-trust behavior with
+  controlled fixtures. Review the omitted machine identity, removable media,
+  udev, libvirt, journal and systemd paths against concrete app use cases.
+  Identify any decision or hardware dependency that needs user input.
+- [ ] **Verify the Antigravity Submit glyph in the app.** Inspect a real
+  permission prompt from the updated deployment. Record whether the Return
+  symbol is visible beside Submit. If it still renders as a box, identify
+  the actual character and font used by Electron and retest the fix.
+- [ ] **Inventory Antigravity's upstream desktop entry points.** Inspect
+  same-release macOS bundle and Windows installer metadata and compare it
+  with the Linux tarball and installed desktop entries. Record URI schemes,
+  file associations, actions and launch arguments with source evidence.
+  Test any proposed Linux registration against the Linux app.
+- [ ] **Close out the inventory.** Commit changes in focused chunks. Run the
+  offline suites and the live comparison against the final reviewed baseline.
+  Record the disposition and evidence for each inventory row, any explicitly
+  accepted deferrals, and any manual acceptance result. A pending decision
+  or an unavailable test remains open until resolved or explicitly deferred.
+
+## Evidence and scope
+
+Use the [runtime inventory](silverblue/lib/desktop-runtime-compatibility.md)
+for observations and decisions, the [evox1 baseline](silverblue/lib/desktop-runtime-baselines/evox1.json)
+for repeatable comparisons, and the [migration record](silverblue/lib/desktop-app-podman-migration-plan.md)
+for prior app-level acceptance. Fresh sign-in, TPM-backed pairing, bundled
+Chrome extension use and Antigravity sidecar handoff already passed. Repeat
+an affected workflow when a change touches it. Preserve real profiles when
+testing clean starts and upgrades. The separate headless CLI/app-server design
+track is outside this desktop compatibility goal.
