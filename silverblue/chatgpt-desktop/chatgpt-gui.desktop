@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=ChatGPT
+Comment=ChatGPT Desktop
+Exec=/usr/local/bin/chatgpt-gui %U
+Icon=chatgpt
+Terminal=false
+StartupWMClass=chatgpt
+Type=Application
+Categories=Office;Utility;
+MimeType=x-scheme-handler/codex;
+StartupNotify=true

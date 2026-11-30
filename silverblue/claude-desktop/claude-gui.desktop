@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Claude
+Comment=Claude Desktop
+Exec=/usr/local/bin/claude-gui %U
+Icon=claude-desktop
+Terminal=false
+Type=Application
+Categories=Office;Utility;
+MimeType=x-scheme-handler/claude;application/vnd.anthropic.mcpb;application/vnd.anthropic.skill;
+StartupNotify=true
+StartupWMClass=com.anthropic.Claude

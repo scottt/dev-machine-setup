@@ -1,0 +1,24 @@
+#!/bin/sh
+
+# Extension installation must open in the browser shipped in the app image.
+if [ "$#" -eq 1 ]; then
+    case "$1" in
+        https://chromewebstore.google.com/*|https://chrome.google.com/webstore/*)
+            if command -v google-chrome-stable >/dev/null 2>&1; then
+                exec google-chrome-stable "$1"
+            fi
+            ;;
+        /*) ;;
+        *)
+            # HostCommand starts in /usr. Preserve a guest-relative workspace path.
+            if [ -e "$1" ]; then set -- "$PWD/$1"; fi
+            ;;
+    esac
+fi
+
+set -- /usr/bin/xdg-open "$@"
+# The host helper may predate the current graphical session.
+if [ -n "${XDG_CURRENT_DESKTOP:-}" ]; then set -- "--env=XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP" "$@"; fi
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then set -- "--env=WAYLAND_DISPLAY=$WAYLAND_DISPLAY" "$@"; fi
+if [ -n "${DISPLAY:-}" ]; then set -- "--env=DISPLAY=$DISPLAY" "$@"; fi
+exec flatpak-spawn --host --directory=/usr "$@"

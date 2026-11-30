@@ -9,11 +9,22 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/distrobox-app.sh
 . "$script_dir/../lib/distrobox-app.sh"
+# shellcheck source=../lib/podman-desktop-runtime.sh
+. "$script_dir/../lib/podman-desktop-runtime.sh"
+# shellcheck source=../lib/podman-desktop-deploy.sh
+. "$script_dir/../lib/podman-desktop-deploy.sh"
 
 app_name="Claude"
 app_id="claude-desktop"
 app_dir="$script_dir"
 app_icon="claude-desktop"
+app_icon_size=256
+app_icon_path="/usr/share/icons/hicolor/256x256/apps/claude-desktop.png"
+app_entry="/usr/local/bin/claude-gui"
+app_guest_check="command -v flatpak-spawn >/dev/null"
+app_desktop_template="claude-gui.desktop"
+app_desktop_id="claude-claude-gui"
+app_host_browser=yes
 app_process="claude-desktop"
 image="localhost/claude-desktop:latest"
 container="claude"

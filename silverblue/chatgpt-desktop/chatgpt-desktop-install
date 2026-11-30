@@ -9,11 +9,23 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/distrobox-app.sh
 . "$script_dir/../lib/distrobox-app.sh"
+# shellcheck source=../lib/podman-desktop-runtime.sh
+. "$script_dir/../lib/podman-desktop-runtime.sh"
+# shellcheck source=../lib/podman-desktop-deploy.sh
+. "$script_dir/../lib/podman-desktop-deploy.sh"
 
 app_name="ChatGPT"
 app_id="chatgpt-desktop"
 app_dir="$script_dir"
 app_icon="chatgpt"
+app_icon_size=1024
+app_icon_path="/usr/share/pixmaps/chatgpt.png"
+app_entry="/usr/local/bin/chatgpt-gui"
+app_guest_check="command -v flatpak-spawn >/dev/null && command -v google-chrome-stable >/dev/null && test -e /usr/lib64/libsecret-1.so.0"
+app_desktop_template="chatgpt-gui.desktop"
+app_desktop_id="chatgpt-chatgpt-gui"
+app_host_browser=yes
+app_devices=(/dev/tpmrm0)
 app_process="ChatGPT" # /usr/lib/chatgpt/ChatGPT, the Electron main binary
 image="localhost/chatgpt-desktop:latest"
 container="chatgpt"
