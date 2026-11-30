@@ -33,10 +33,11 @@ desktop-user capability checks are in place.
   controlled fixtures. Review the omitted machine identity, removable media,
   udev, libvirt, journal and systemd paths against concrete app use cases.
   Identify any decision or hardware dependency that needs user input.
-- [ ] **Verify the Antigravity Submit glyph in the app.** Inspect a real
-  permission prompt from the updated deployment. Record whether the Return
-  symbol is visible beside Submit. If it still renders as a box, identify
-  the actual character and font used by Electron and retest the fix.
+- [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
+  visually confirmed the glyph in the updated app on evox1. For repeatable
+  visual regressions, use `~/work/gnome-wayland-headless` to reproduce the
+  screen with a test profile, capture a screenshot and inspect the affected
+  region. Use a separate session bus from the user's active GNOME session.
 - [ ] **Inventory Antigravity's upstream desktop entry points.** Inspect
   same-release macOS bundle and Windows installer metadata and compare it
   with the Linux tarball and installed desktop entries. Record URI schemes,
