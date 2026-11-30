@@ -21,6 +21,10 @@ desktop-user capability checks are in place.
   encoding, and the effective cgroup PID limit. Implement host or Distrobox
   parity under the agreed defaults, test failure cases and qualify the changes
   in disposable containers before updating the live launchers or images.
+  All three candidates passed on evox1, including a Taiwanese time-category
+  override. Claude candidate `4ea2050cc9eb` contains Ubuntu's locale data.
+  Live rollout and a refreshed audit are pending. Batch compatible launcher
+  changes into one restart per open app.
 - [ ] **Resolve identity, lookup paths and desktop assets.** Compare passwd
   name, shell, numeric IDs, CWD, app-spawned commands and XDG lookup paths.
   Exercise a host theme, icon fallback and cursor through toolkit lookups.

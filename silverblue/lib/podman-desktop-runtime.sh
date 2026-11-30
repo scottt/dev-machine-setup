@@ -51,6 +51,7 @@ desktop_podman_options() {
 
 	desktop_options=(
 		--pull=never --userns=keep-id --network=host --pid=host --ipc=host
+		--pids-limit=-1 --tz=local
 		# Match Distrobox and Toolbx device visibility while retaining the
 		# desktop user's host UID and supplementary groups.
 		--privileged --group-add keep-groups --volume /dev:/dev:rslave
@@ -62,6 +63,10 @@ desktop_podman_options() {
 		--env DEVSETUP_DIRECT_PODMAN=1
 		# Fedora Mesa does not advertise these OpenCL devices by default.
 		--env "RUSTICL_ENABLE=${RUSTICL_ENABLE-radeonsi,iris}"
+		--env TZ --env LANG --env LANGUAGE --env LC_ALL
+		--env LC_CTYPE --env LC_NUMERIC --env LC_TIME --env LC_COLLATE
+		--env LC_MONETARY --env LC_MESSAGES --env LC_PAPER --env LC_NAME
+		--env LC_ADDRESS --env LC_TELEPHONE --env LC_MEASUREMENT --env LC_IDENTIFICATION
 		--env WAYLAND_DISPLAY --env DISPLAY --env XAUTHORITY
 		--env XDG_CURRENT_DESKTOP --env XDG_SESSION_TYPE
 	)

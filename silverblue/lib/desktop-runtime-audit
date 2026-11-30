@@ -17,7 +17,7 @@ APPS = ("antigravity", "chatgpt", "claude")
 BACKENDS = ("legacy", "direct")
 PROBE = Path(__file__).with_name("desktop-runtime-probe.py")
 CHECKS = {"font_return", "font_bopomofo", "font_cjk", "ssh_agent", "timezone",
-          "private_tmp", "session_bus", "wayland", "gpu", "tpm"}
+          "private_tmp", "session_bus", "wayland", "gpu", "tpm", "locale", "pid_limit"}
 SCOPES = ("configured", "entrypoint_process", "app_process", "desktop_user_exec")
 ELECTRON_NAMES = {
     "antigravity": {"antigravity"},

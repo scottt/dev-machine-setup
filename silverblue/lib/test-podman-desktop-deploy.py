@@ -152,8 +152,11 @@ printf '%s\\n' "${desktop_options[@]}"
                 text=True,
             )
         options = result.stdout.splitlines()
-        for option in ("--userns=keep-id", "--pid=host", "--ipc=host", "--privileged"):
+        for option in ("--userns=keep-id", "--pid=host", "--ipc=host", "--privileged", "--pids-limit=-1", "--tz=local"):
             self.assertIn(option, options)
+        pairs = list(zip(options, options[1:]))
+        for key in ("TZ", "LANG", "LANGUAGE", "LC_ALL", "LC_TIME", "LC_CTYPE", "LC_MESSAGES"):
+            self.assertIn(("--env", key), pairs)
         self.assertEqual(options[options.index("--volume") + 1], "/dev:/dev:rslave")
         self.assertEqual(options[options.index("--group-add") + 1], "keep-groups")
         self.assertFalse(any(option.startswith("--shm-size") for option in options))

@@ -23,6 +23,23 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
+## Regional settings and PID qualification
+
+The graphical user manager on evox1 exported `LANG=en_US.UTF-8`. The two
+Fedora images already contained the compiled locales. The deployed Ubuntu
+Claude image provided only C, C.utf8 and POSIX. Both retained running
+Distrobox containers reported UTC+8 and a local cgroup `pids.max` of `max`;
+the three direct containers reported UTC and 2048.
+
+The candidate launcher sets Podman's local timezone and unlimited container
+PID limit, and passes the graphical session's locale variables, including
+individual category overrides. Claude packages Ubuntu's native `locales-all`.
+All three disposable candidates on evox1 matched the host's UTC+8 offsets
+in January and July, resolved its locale with UTF-8 encoding, and reported
+`max` at the root of their private cgroup namespaces. A separate command
+successfully selected `zh_TW.UTF-8` for LC_TIME while retaining the session
+language. Ancestor systemd and kernel process limits still apply.
+
 ## Rootless device access
 
 Rootless Podman runs under the desktop user's host credentials.

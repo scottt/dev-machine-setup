@@ -33,7 +33,7 @@ class RuntimeProbeTest(unittest.TestCase):
         data = json.loads(output)
         self.assertEqual(set(data), {"checks", "observations"})
         self.assertEqual(set(data["checks"]), {"font_return", "font_bopomofo", "font_cjk", "timezone",
-                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland"})
+                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit"})
         self.assertIn("https_proxy", data["observations"]["env_present"])
         self.assertEqual(data["checks"]["ssh_agent"]["status"], "fail")
 
@@ -62,12 +62,27 @@ class RuntimeProbeTest(unittest.TestCase):
     def test_locale_uses_original_environment(self):
         with patch.dict(os.environ, {"LC_CTYPE": "C.UTF-8", "LC_ALL": "C.UTF-8"}), \
              patch.object(probe.subprocess, "run") as run:
-            run.return_value = SimpleNamespace(returncode=0, stdout=b"ANSI_X3.4-1968\n")
+            run.return_value = SimpleNamespace(returncode=0, stdout=b"ANSI_X3.4-1968\n", stderr=b"")
             self.assertEqual(probe.exec_charmap({b"LANG": b"C"}), "ASCII")
             env = run.call_args.kwargs["env"]
             self.assertNotIn("LC_CTYPE", env)
             self.assertNotIn("LC_ALL", env)
             self.assertEqual(env["LANG"], "C")
+
+    def test_locale_category_overrides_and_unavailable_locale(self):
+        base = {b"LANG": b"en_US.UTF-8"}
+        signature = probe.locale_signature(base, "UTF-8")
+        override = {**base, b"LC_TIME": b"zh_TW.UTF-8"}
+        self.assertEqual(probe.locale_check(probe.locale_signature(override, "UTF-8"), signature)["status"], "fail")
+        override[b"LC_ALL"] = base[b"LANG"]
+        self.assertEqual(probe.locale_check(probe.locale_signature(override, "UTF-8"), signature)["status"], "pass")
+        with patch.object(probe.subprocess, "run", return_value=SimpleNamespace(returncode=0, stderr=b"invalid locale")):
+            self.assertIsNone(probe.exec_charmap(base))
+        self.assertEqual(probe.locale_check(None, signature)["status"], "fail")
+
+    def test_container_pid_cap(self):
+        for value, status in (("max", "pass"), ("2048", "fail"), (None, "unobserved")):
+            self.assertEqual(probe.pid_limit_check(value)["status"], status)
 
     def test_ssh_empty_agent_and_error(self):
         with patch.dict(os.environ, {"SSH_AUTH_SOCK": "private-agent-path"}), \

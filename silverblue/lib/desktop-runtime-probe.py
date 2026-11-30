@@ -3,6 +3,7 @@
 
 import argparse
 import ctypes as C
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -215,24 +216,45 @@ def resource_checks(tmp, mounted_tmp, resources, host):
 
 
 def exec_charmap(initial_env):
-    # Python can add LC_CTYPE=C.UTF-8 at startup. Ask libc's locale tool with
-    # the three settings which actually determine the caller's character set.
-    env = os.environ.copy()
-    for name in ("LANG", "LC_ALL", "LC_CTYPE"):
-        value = initial_env.get(name.encode())
-        if value is None:
-            env.pop(name, None)
-        else:
-            env[name] = os.fsdecode(value)
+    # Check the original exec locale, including LC category overrides, before
+    # Python's C-locale coercion. glibc can report invalid locales on stderr
+    # and still exit zero using the C fallback.
+    env = {os.fsdecode(k): os.fsdecode(v) for k, v in initial_env.items()}
     try:
         proc = subprocess.run(["locale", "charmap"], env=env, capture_output=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if proc.returncode:
+    if proc.returncode or proc.stderr:
         return None
     # Return a bounded label even if the locale utility or its input varies.
     return {b"UTF-8": "UTF-8", b"ANSI_X3.4-1968": "ASCII", b"US-ASCII": "ASCII"}.get(
         proc.stdout.strip().upper(), "other")
+
+
+def locale_signature(env, charmap):
+    # Only the digest travels between host and guest. Never store raw values.
+    if charmap is None:
+        return None
+    categories = b"CTYPE NUMERIC TIME COLLATE MONETARY MESSAGES PAPER NAME ADDRESS TELEPHONE MEASUREMENT IDENTIFICATION".split()
+    values = [env.get(b"LC_ALL") or env.get(b"LC_" + key) or env.get(b"LANG") or b"C" for key in categories]
+    values.extend((env.get(b"LANGUAGE", b""), charmap.encode()))
+    return hashlib.sha256(b"\0".join(values)).hexdigest()
+
+
+def locale_check(signature, reference):
+    if reference is None:
+        return result("unobserved", "host locale reference unavailable")
+    if signature == reference:
+        return result("pass", "host locale categories and character map available")
+    return result("fail", "locale unavailable or differs from host")
+
+
+def pid_limit_check(value):
+    if value is None:
+        return result("unobserved", "container cgroup pids.max unavailable")
+    if value == "max":
+        return result("pass", "no container-level PID cap")
+    return result("fail", "container cgroup has a PID cap")
 
 
 def probe(app, host_offsets, host_resources):
@@ -249,13 +271,21 @@ def probe(app, host_offsets, host_resources):
     offsets = [time.localtime(instant).tm_gmtoff for instant in TIME_SAMPLES]
     tmp = os.stat("/tmp")
     resources = resource_observations(tmp)
+    charmap = exec_charmap(initial_env)
+    resources["locale_signature"] = locale_signature(initial_env, charmap)
+    # Our direct containers have private cgroup v2 namespaces.
+    try:
+        pid_limit = Path("/sys/fs/cgroup/pids.max").read_text().strip()
+    except OSError:
+        pid_limit = None
     observations = {
+        "cgroup_root_pids_max": pid_limit,
         "uid": uid, "gid": os.getgid(), "groups": sorted(os.getgroups()),
         "user": entry.pw_name if entry else None, "login_shell": entry.pw_shell if entry else None,
         "cwd_is_home": Path.cwd() == Path.home().resolve(),
         "tools": {name: bool(shutil.which(name)) for name in ("git", "ssh", "flatpak-spawn", "xdg-open")},
         "env_present": sorted(name for name in ENV_NAMES if name.encode() in initial_env),
-        "locale_charmap": exec_charmap(initial_env),
+        "locale_charmap": charmap,
         "mountpoints": {name: name in mounts for name in MOUNT_POINTS},
         "tmp_uid": tmp.st_uid, "tmp_mode": oct(stat.S_IMODE(tmp.st_mode)),
         "nofile": list(resource.getrlimit(resource.RLIMIT_NOFILE)),
@@ -268,6 +298,8 @@ def probe(app, host_offsets, host_resources):
         # Match it for rendering, after observing the unmodified exec env.
         os.environ["XDG_CACHE_HOME"] = str(Path.home() / ".local/share" / f"{app}-gui-container-cache")
     checks = font_checks()
+    checks["locale"] = locale_check(resources["locale_signature"], (host_resources or {}).get("locale_signature"))
+    checks["pid_limit"] = pid_limit_check(pid_limit) if app else result("unobserved", "host reference")
     checks["timezone"] = timezone_check(offsets, host_offsets)
     checks["ssh_agent"] = ssh_check()
     checks["session_bus"] = session_bus_check()
