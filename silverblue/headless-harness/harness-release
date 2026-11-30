@@ -2,20 +2,21 @@
 # Build an OCI carrier, stage its payload on this host, or select a staged release.
 set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
-usage() { die "usage: harness-release {build|stage|activate} {codex|claude} [local-image-for-stage-or-image-id-for-activate]"; }
+usage() { die "usage: harness-release {build|stage|activate} {codex|claude} [release-lock-for-build|local-image-for-stage|image-id-for-activate]"; }
 [[ $# -ge 2 && $# -le 3 ]] || usage
 action=$1 app=$2
 case $app in codex|claude) ;; *) usage ;; esac
 [[ $(uname -sm) == 'Linux x86_64' ]] || die 'Release locks target Linux x86-64.'
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
-version=$(jq -er --arg app "$app" '.[$app].version' "$dir/releases.json")
+lock="$dir/releases.json"
+if [[ $action == build && $# == 3 ]]; then lock=$3; fi
+version=$(jq -er --arg app "$app" '.[$app].version' "$lock")
 image="localhost/headless-$app:$version"
 root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app"
 case $action in
 build)
-    [[ $# == 2 ]] || usage
-    url=$(jq -er --arg app "$app" '.[$app].url' "$dir/releases.json")
-    sha=$(jq -er --arg app "$app" '.[$app].sha256' "$dir/releases.json")
+    url=$(jq -er --arg app "$app" '.[$app].url' "$lock")
+    sha=$(jq -er --arg app "$app" '.[$app].sha256' "$lock")
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
     mkdir -p "$work/context/payload/bin"

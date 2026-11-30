@@ -1,0 +1,126 @@
+#!/usr/bin/python3
+"""Discover, package and stage one headless CLI for later activation."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+CLAUDE = "https://downloads.claude.ai/claude-code-releases"
+CODEX = "https://github.com/openai/codex/releases/download"
+ASSET = "codex-package-x86_64-unknown-linux-musl.tar.zst"
+
+
+def fetch(url):
+    return subprocess.check_output(["curl", "-fsSL", "--retry", "2", "--max-time", "60", url], text=True)
+
+
+def version(text):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", text):
+        raise ValueError(f"Unexpected release version: {text!r}")
+    return text
+
+
+def discover(app):
+    if app == "claude":
+        ver = version(fetch(f"{CLAUDE}/latest").strip())
+        manifest = json.loads(fetch(f"{CLAUDE}/{ver}/manifest.json"))
+        asset = manifest["platforms"]["linux-x64"]
+        if manifest["version"] != ver or asset["binary"] != "claude":
+            raise ValueError("Claude manifest does not match the selected release.")
+        url = f"{CLAUDE}/{ver}/linux-x64/claude"
+        digest = asset["checksum"]
+    else:
+        release = json.loads(fetch("https://api.github.com/repos/openai/codex/releases/latest"))
+        tag = release["tag_name"]
+        ver = version(tag.removeprefix("rust-v"))
+        if tag != f"rust-v{ver}" or release["draft"] or release["prerelease"]:
+            raise ValueError("Expected a published stable Codex release.")
+        [asset] = [a for a in release["assets"] if a["name"] == ASSET]
+        url = f"{CODEX}/{tag}/{ASSET}"
+        if asset["browser_download_url"] != url or not asset["digest"].startswith("sha256:"):
+            raise ValueError("Unexpected Codex release asset or digest.")
+        digest = asset["digest"][7:]
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Missing or invalid upstream SHA-256.")
+    return {"version": ver, "url": url, "sha256": digest}
+
+
+def qualify(app, exe, home):
+    env = dict(HOME=str(home), PATH="/usr/bin:/bin", DISABLE_AUTOUPDATER="1")
+    if app == "claude":
+        help_text = subprocess.check_output([exe, "--help"], cwd=home, env=env, text=True)
+        if any(flag not in help_text for flag in ("--bg,", "--remote-control [", "attach <")):
+            raise ValueError("Claude lacks a required background, attachment or Remote Control command.")
+    else:
+        schema = home / "schema"
+        subprocess.run([exe, "app-server", "generate-json-schema", "--experimental", "--out", schema],
+                       cwd=home, env=env, check=True)
+        requests = json.loads((schema / "ClientRequest.json").read_text())
+        methods = {m for entry in requests["oneOf"] for m in entry["properties"]["method"]["enum"]}
+        required = {"initialize", "thread/loaded/list", "thread/read", "thread/resume", "remoteControl/status/read"}
+        if missing := required - methods:
+            raise ValueError(f"Codex app-server lacks required methods: {sorted(missing)}")
+
+
+def prepare(app, root):
+    receipt = root / "candidate.json"
+    release = discover(app)
+    known = [json.loads((HERE / "releases.json").read_text())[app]]
+    last_candidate = json.loads(receipt.read_text()) if receipt.exists() else None
+    if last_candidate is not None:
+        known.append(last_candidate)
+    ver = release["version"]
+    for previous in known:
+        if tuple(map(int, ver.split("."))) < tuple(map(int, previous["version"].split("."))):
+            raise ValueError(f"Upstream {ver} is older than recorded {previous['version']}.")
+        if previous["version"] == ver and previous["sha256"] != release["sha256"]:
+            raise ValueError(f"Upstream checksum changed for {app} {ver}.")
+    image = f"localhost/headless-{app}:{ver}"
+    package = HERE / "harness-release"
+    with tempfile.TemporaryDirectory(prefix=".prepare-", dir=root) as tmp:
+        work = Path(tmp)
+        lock = work / "release.json"
+        lock.write_text(json.dumps({app: release}))
+        exists = subprocess.run(["podman", "image", "exists", image]).returncode
+        if exists == 1:
+            subprocess.run([package, "build", app, lock], check=True)
+        elif exists != 0:
+            raise RuntimeError(f"Could not query the Podman image store (exit {exists}).")
+        [info] = json.loads(subprocess.check_output(["podman", "image", "inspect", image]))
+        labels = info["Labels"]
+        if (labels["devsetup.upstream.sha256"], labels["org.opencontainers.image.version"],
+            labels["org.opencontainers.image.title"]) != (release["sha256"], ver, app):
+            raise ValueError(f"Metadata of local image {image} differs from the upstream release.")
+        image_id = info["Id"].removeprefix("sha256:")
+        path = Path(subprocess.check_output([package, "stage", app, image_id], text=True).strip())
+        qualify(app, path / "bin" / app, work)
+        record = {**release, "imageId": image_id}
+        if record != last_candidate:
+            pending = work / "candidate.json"
+            pending.write_text(json.dumps(record, indent=2) + "\n")
+            pending.replace(receipt)
+    print(f"Prepared {app} {ver} ({image_id}). Candidate receipt: {receipt}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", choices=("claude", "codex"))
+    app = parser.parse_args().app
+    root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "headless-harness" / app
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "prepare.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prepare(app, root)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+        sys.exit(f"prepare-release: {error}")
