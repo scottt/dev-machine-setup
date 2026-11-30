@@ -23,6 +23,20 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
+## Disposable profiles and image upgrades
+
+On tt0's headless GNOME display, each production app entry point opened
+its welcome or sign-in screen in a disposable home. After the test replaced
+the container with the candidate image, a second screenshot showed the same
+screen and Electron retained its original profile installation timestamp.
+The image pairs were Antigravity `9295f4161e76 → 00cc5ec06a23`, ChatGPT
+`629ba039a7cf → a2d2f8ff617b` and Claude `d4f36431b924 → 29210fc0de29`.
+These are packaging upgrades of the same app releases. Previous fresh
+sign-ins on evox1 covered the authenticated path. The headless run used
+temporary profile paths and required no account credentials. Allow the
+renderer to settle before reviewing the screenshot; the first mapped window
+can still be blank. [Repeatable upgrade test](test-desktop-runtime-profile-upgrade)
+
 ## Account, command and artwork qualification
 
 The evox1 desktop account is `scottt` with home `/var/home/scottt` and

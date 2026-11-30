@@ -41,6 +41,9 @@ desktop-user capability checks are in place.
   controlled fixtures. Review the omitted machine identity, removable media,
   udev, libvirt, journal and systemd paths against concrete app use cases.
   Identify any decision or hardware dependency that needs user input.
+  All three apps rendered their first-run screens on tt0's isolated GNOME
+  display and reused their disposable profiles across an image replacement.
+  Screenshots and persisted Electron profile markers verified the result.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the

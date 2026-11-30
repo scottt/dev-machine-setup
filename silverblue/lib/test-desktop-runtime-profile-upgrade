@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Run in a dedicated gnome-wayland-headless session. Keep screenshots for review.
+set -euo pipefail
+app=${1:?expected antigravity, chatgpt or claude}
+before=${2:?expected previous image}
+after=${3:?expected candidate image}
+out=${4:?expected output directory}
+case $app in antigravity|chatgpt|claude) ;; *) exit 2 ;; esac
+rig=${GNOME_WAYLAND_HEADLESS:-"$HOME/work/gnome-wayland-headless/bin/gnome-wayland-headless"}
+systemctl --user is-active --quiet "gnome-wayland-headless-${WAYLAND_DISPLAY:?}.service"
+source "$(dirname -- "$0")/podman-desktop-runtime.sh"
+mkdir -p -- "$out"
+work=$(mktemp -d /tmp/desktop-profile.XXXXXXXX)
+name="desktop-profile-${work##*.}"
+namespace=''
+stop_window_scopes() {
+    local pid scope
+    local -a scopes=()
+    [[ -n $namespace ]] || return 0
+    # GNOME can move an Electron process into its own user scope. Capture
+    # this test window's scope before stopping Podman's container.
+    while read -r pid; do
+        [[ $(readlink "/proc/$pid/ns/mnt") == "$namespace" ]] || continue
+        scope=$(awk -F/ '{print $NF}' "/proc/$pid/cgroup") || continue
+        if [[ $scope == app-*-"$pid".scope ]]; then scopes+=("$scope"); fi
+    done < <("$rig" windows | sed -nE 's/.* pid ([0-9]+) .*/\1/p' | sort -u)
+    if (( ${#scopes[@]} )); then systemctl --user stop "${scopes[@]}"; fi
+}
+
+cleanup() {
+    stop_window_scopes
+
+    podman rm -f --ignore "$name" >/dev/null
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+mkdir -p "$work/home/.config" "$work/home/.local/share"
+HOME="$work/home" desktop_podman_options "" "$app"
+for phase in before after; do
+    [[ -z $("$rig" windows) ]] || { echo "Use an empty headless display" >&2; exit 1; }
+    podman run -d --name "$name" "${desktop_options[@]}" \
+        --env "XDG_CONFIG_HOME=$work/home/.config" --env "XDG_DATA_HOME=$work/home/.local/share" \
+        --entrypoint "/usr/local/bin/$app-gui" "${!phase}" >/dev/null
+    entry_pid=$(podman inspect --format '{{.State.Pid}}' "$name")
+    namespace=$(readlink "/proc/$entry_pid/ns/mnt")
+    for ((i = 0; i < 60; i++)); do
+        windows=$("$rig" windows)
+        if [[ ${windows,,} == *"$app"* ]]; then break; fi
+        sleep 0.5
+    done
+    (( i < 60 )) || { echo "Missing $app window" >&2; exit 1; }
+    # A mapped Electron window can precede the rendered welcome screen.
+    sleep 8
+    "$rig" screenshot "$out/$app-$phase.png"
+    stop_window_scopes
+    podman stop "$name" >/dev/null
+    podman rm "$name" >/dev/null
+    marker=$(python3 - "$work/home/.config" <<'PY'
+import json, sys
+from pathlib import Path
+state, = Path(sys.argv[1]).glob("*/Local State")
+print(json.loads(state.read_text())["uninstall_metrics"]["installation_date2"])
+PY
+)
+    if [[ $phase == before ]]; then initial=$marker; else [[ -n "$marker" && $marker == "$initial" ]]; fi
+done
