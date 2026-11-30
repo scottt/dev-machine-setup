@@ -14,7 +14,7 @@ On an immutable Silverblue host we don't want to `rpm-ostree` layer a ~1.3 GiB
 Electron app that has no repo behind it — every update would mean a new deployment
 and a reboot.
 
-So we run it in a **Distrobox**:
+We package the app as an OCI image and launch it with rootless Podman.
 
 - **`Containerfile`** builds a `fedora-toolbox` image with exact versions of the
   `chatgpt` package and Google Chrome (see [Browser control](#browser-control))
@@ -24,8 +24,8 @@ So we run it in a **Distrobox**:
   `3BFA 0E4A E8B8 CC16 A2D9 BA68 4A3B 4A56 6C46 60E4`). OpenAI only publishes it
   inside the RPM; this copy was extracted from it and checked against the repo's
   `repomd.xml.asc` and the RPM's own signature.
-- **`distrobox.ini`** creates a container from that image and exports the app
-  to the host GNOME launcher (no manual `distrobox-export` needed).
+- The installer registers the GNOME launcher and its URI scheme handler.
+  The launcher starts a container from the deployed image.
 
 This keeps the host immutable, needs no rebase or layering, and makes the setup
 declarative and repeatable. Building the image (vs. an assemble-only manifest
@@ -42,8 +42,7 @@ shared [`../lib/distrobox-app.sh`](../lib/distrobox-app.sh), also used by
 ./chatgpt-desktop-install
 ```
 
-Then launch **ChatGPT (on chatgpt)** from the app grid, or `distrobox enter chatgpt`
-and run `chatgpt-gui`.
+Open **ChatGPT** from the app grid or run `./chatgpt-desktop-install --launch`.
 
 To build now without touching the running app, then deploy later:
 
@@ -122,9 +121,8 @@ timer runs the script from this checkout, so re-run the install if you move it.
 ### Direct Podman deployment
 
 Build or copy the image as usual. After quitting ChatGPT, activate it with
-`./chatgpt-desktop-install --podman --deploy`. On a host without Distrobox
-the installer selects direct Podman automatically. The existing systemd
-timer follows the installed backend. After two direct activations,
+`./chatgpt-desktop-install --deploy`. Deployment and unattended updates use
+direct Podman even on hosts with Distrobox installed. After two direct activations,
 `./chatgpt-desktop-install --rollback` restores the previous local image.
 
 Launch the bundled Chrome in the same running container with
@@ -255,7 +253,7 @@ brew install --cask chatgpt-linux
 The cask extracts OpenAI's RPM into the Homebrew prefix and runs it **on the host**
 — no container. Running on the host would also make two parts of this setup
 unnecessary: the container's own Chrome (the app could drive the host's Chrome) and
-the [font cache](#font-cache) workaround. For now we're staying with the Distrobox:
+the [font cache](#font-cache) workaround. For now we're staying with the container image:
 
 - It's experimental (the tap's own README calls it in progress; the cask got a
   "allow normal brew upgrades" fix on 2026-10-31).

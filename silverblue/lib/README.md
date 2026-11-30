@@ -44,7 +44,7 @@ records the same-path and rendering tests.
 ## Shared installer tooling
 
 - **`distrobox-app.sh`** — install / update logic behind
-  [`../chatgpt-desktop/chatgpt-desktop-install`](../chatgpt-desktop) and
+  [Antigravity](../antigravity-desktop), [ChatGPT](../chatgpt-desktop) and
   [`../claude-desktop/claude-desktop-install`](../claude-desktop): version-pinned
   image builds, separate `--build` / `--deploy` modes, the `--check` / `--if-newer`
   modes, the update timer, and `--from`.
@@ -55,7 +55,7 @@ The [desktop runtime compatibility inventory](desktop-runtime-compatibility.md#r
 
 ## Build and deploy separately
 
-Both installers support the same two phases:
+All three installers support the same two phases:
 
 ```bash
 ./chatgpt-desktop/chatgpt-desktop-install --build
@@ -72,7 +72,10 @@ host with no app container. `--deploy` uses the existing local image without
 fetching metadata or building anything, and exports the launcher. It leaves
 timers alone and fails before replacing anything if the image is missing or
 the app is running. Use `--deploy --force` to explicitly close a running app.
-Distrobox's first-start setup may still install container integration packages.
+Deployment and updates use direct Podman even when Distrobox is installed.
+On a Distrobox host, `--deploy` replaces the desktop entry under its existing
+ID and leaves the old container in place. Use `--timer` to refresh the unit,
+including the original `--from HOST` if this machine copies its images.
 
 With no mode, the installer still builds and deploys, then installs the update
 timer. This combined mode also requires `--force` to close a running app.

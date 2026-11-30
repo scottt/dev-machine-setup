@@ -5,13 +5,13 @@ Debian/Ubuntu `.deb`** from their apt repo. Fedora and RHEL are not supported,
 and there is no rpm, Flatpak. On an immutable Silverblue host we
 don't want to `rpm-ostree` layer a foreign `.deb` either.
 
-So we run it in a **Distrobox**:
+We package the app as an OCI image and launch it with rootless Podman.
 
 - **`Containerfile`** builds an Ubuntu 24.04 OCI image with an exact version of
   the `claude-desktop` package baked into a layer. This is the reproducible, cacheable artifact —
   the app version is pinned to the image build, not to live network state.
-- **`distrobox.ini`** creates a container from that image and exports the app
-  to the host GNOME launcher (no manual `distrobox-export` needed).
+- The installer registers the GNOME launcher and its URI scheme handler.
+  The launcher starts a container from the deployed image.
 
 This keeps the host immutable, needs no rebase or layering, and makes the setup
 declarative and repeatable. Building the image (vs. an assemble-only manifest
@@ -28,8 +28,7 @@ shared [`../lib/distrobox-app.sh`](../lib/distrobox-app.sh), also used by
 ./claude-desktop-install
 ```
 
-Then launch **Claude (on claude)** from the app grid, or `distrobox enter claude`
-and run `claude-gui`.
+Open **Claude** from the app grid or run `./claude-desktop-install --launch`.
 
 To build now without touching the running app, then deploy later:
 
@@ -95,9 +94,8 @@ The apt repo keeps old releases, so a specific version can be pinned by hand:
 ### Direct Podman deployment
 
 Build or copy the image as usual. After quitting Claude, activate it with
-`./claude-desktop-install --podman --deploy`. On a host without Distrobox
-the installer selects direct Podman automatically. The existing systemd
-timer follows the installed backend. After two direct activations,
+`./claude-desktop-install --deploy`. Deployment and unattended updates use
+direct Podman even on hosts with Distrobox installed. After two direct activations,
 `./claude-desktop-install --rollback` restores the previous local image.
 
 ### Image layers
@@ -161,7 +159,7 @@ brew install --cask claude-desktop-linux
 
 The cask extracts Anthropic's `.deb` into the Homebrew prefix and runs it **on the
 host** — no container. It's simpler than this setup, but for now we're staying with
-the Distrobox:
+the container image:
 
 - It's experimental (the tap's own README calls it in progress).
 - The Ubuntu-built app runs against Fedora's libraries, which Anthropic doesn't

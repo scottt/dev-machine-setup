@@ -1,19 +1,18 @@
 # Google Antigravity on Silverblue
 
 Run Google's [Antigravity desktop app](https://antigravity.google/download) in
-a Fedora Toolbox image managed by Distrobox and Podman. The installer selects
+a Fedora Toolbox image launched with rootless Podman. The installer selects
 the official Linux tarball for x86-64 or ARM64 and pins its release in the image.
 
 ```bash
 ./antigravity-desktop-install
 ```
 
-Open **Google Antigravity (on antigravity)** from the app grid. Deployment
-removes the separate Distrobox shell shortcut (`antigravity.desktop`). Sign-in
+Open **Google Antigravity** from the app grid. Sign-in
 opens in the host's default browser and returns through the exported
 `antigravity://` handler.
 
-The installer uses the [shared Distrobox update workflow](../lib/README.md).
+The installer uses the [shared desktop update workflow](../lib/README.md).
 It installs a daily `antigravity-desktop-update.timer` and defers deployment
 while the app is open. Pass `--no-timer` to skip installing the timer.
 
@@ -23,19 +22,18 @@ while the app is open. Pass `--no-timer` to skip installing the timer.
 ./antigravity-desktop-install --deploy  # deploy the image after quitting the app
 ```
 
-## Direct Podman pilot
+## Direct Podman deployment
 
-Build the candidate normally, then opt into direct Podman deployment after
-quitting Antigravity. The installer keeps the existing desktop launcher ID
+Deploy the local image after quitting Antigravity. The installer keeps the existing desktop launcher ID
 for the sign-in URI and records the active image by immutable ID.
 
 ```bash
 ./antigravity-desktop-install --build
-./antigravity-desktop-install --podman --deploy
+./antigravity-desktop-install --deploy
 ./antigravity-desktop-install --rollback
 ```
 
-After activation, the same installer and existing timer use direct Podman.
+The installer and update timer use direct Podman even with Distrobox installed.
 `--rollback` is available after a second successful direct deployment. It
 restores the previous local image and holds the newer image out of automatic
 activation until the candidate changes or you explicitly deploy it.

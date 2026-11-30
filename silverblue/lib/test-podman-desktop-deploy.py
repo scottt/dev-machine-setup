@@ -27,8 +27,9 @@ desktop_podman_options() {
 }
 desktop_install_launcher() { [[ "${INVALID:-}" != "$1" ]]; }
 command() {
-    if [[ "${WITHOUT_DISTROBOX:-}" == yes && "$*" == "-v distrobox" ]]; then
-        return 1
+    if [[ "$*" == "-v distrobox" ]]; then
+        [[ "${WITHOUT_DISTROBOX:-}" != yes ]]
+        return
     fi
     builtin command "$@"
 }
@@ -113,6 +114,10 @@ esac
 
     def test_first_deploy_defaults_to_podman_without_distrobox(self):
         self.run_mode("--deploy", CANDIDATE="first", WITHOUT_DISTROBOX="yes")
+        self.assertEqual(self.record.read_text(), "first - -\n")
+
+    def test_first_deploy_defaults_to_podman_with_distrobox_installed(self):
+        self.run_mode("--deploy", CANDIDATE="first")
         self.assertEqual(self.record.read_text(), "first - -\n")
 
     def test_launch_and_callback_use_the_active_container(self):

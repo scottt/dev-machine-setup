@@ -142,15 +142,31 @@ After at least two successful direct activations, quit the app and run
 its installer with `--rollback`. The timer holds the rejected image until
 another candidate arrives or an explicit deployment overrides the hold.
 
-To recover the original Distrobox after a first cutover, quit the direct
+To temporarily recover the original Distrobox after a first cutover, disable
+its desktop update timer with `systemctl --user disable --now <app>-desktop-update.timer`
+and check that its oneshot update service has finished. Quit the direct
 app and move its `images` record aside from
 `${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/<app>-desktop/`.
 Restore the corresponding saved entry to `~/.local/share/applications/`
 under its original desktop ID, then run `update-desktop-database` on that
-directory and regenerate the timer with `--timer --from tt0-images`.
+directory. Leave the timer disabled during recovery. To return to direct
+Podman, quit the app, run `--deploy`, then `--timer --from tt0-images` on evox1.
 
 | App | Saved desktop entry under home | Original desktop ID |
 | --- | --- | --- |
 | Antigravity | `.antigravity-podman-pilot.BqTHhr/legacy-desktop.BwwgEr` | `antigravity-antigravity-gui.desktop` |
 | Claude | `.claude-podman-migration.dhCRB7/legacy.desktop` | `claude-claude-gui.desktop` |
 | ChatGPT | `.chatgpt-podman-migration.slrmZP/legacy.desktop` | `chatgpt-chatgpt-gui.desktop` |
+
+## tt0 cutover, 2026-12-01
+
+Plain `--deploy` activated the existing local images for Antigravity
+(`00cc5ec06a23`), ChatGPT (`a2d2f8ff617b`) and Claude (`29210fc0de29`)
+with Distrobox installed. Each launcher mapped a window in a temporary GNOME
+Wayland session using a disposable profile. Each running container's image ID
+matched its deployment record, and each accepted a command through `--exec`.
+The `antigravity`, `codex` and `claude` URI handlers kept their desktop IDs.
+
+All three local-build timers are enabled and active with `--if-newer --podman`.
+The previous Distrobox containers are stopped. Their launchers and update units
+were saved under `~/.local/state/dev-machine-setup/tt0-pre-podman.eIghGFlw/`.

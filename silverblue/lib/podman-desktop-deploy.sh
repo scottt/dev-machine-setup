@@ -158,7 +158,7 @@ desktop_launch() (
 	local directory fd running desktop_temp
 	directory="$(desktop_state_dir)"
 	if [[ ! -f "$directory/images" ]]; then
-		log "run $app_id-install --podman --deploy first"
+		log "run $app_id-install --deploy first"
 		return 1
 	fi
 	exec {fd}>"$directory/lock"

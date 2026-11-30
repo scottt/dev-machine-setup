@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154 # app_* / image / container are set by the sourcing script
 # Shared install / update flow for desktop apps baked into a locally built
-# image and run from a Distrobox. Sourced by */<app_id>-install.
+# image. Apps with an app_entry run directly under Podman.
 #
 # The sourcing script sets:
 #   app_name     human-readable name for messages and notifications ("Claude")
@@ -44,11 +44,11 @@ usage() {
 usage: $(basename "$0") [--build | --deploy | --check | --if-newer | --timer]
        [--from HOST] [--no-timer] [--force]
 
-  (no option)  build the image with the newest upstream versions, (re)create the
+  (no option)  build the image with the newest upstream versions, deploy the
                '$container' $runtime, and install the ${app_id}-update.timer
   --build      only build the image (or copy it with --from); leave the container,
                launchers, and timer alone, even while $app_name is running
-  --deploy     only (re)create the container from the existing local image;
+  --deploy     activate the existing local image and install its launcher;
                no image download, build, or timer changes
   --force      allow install or --deploy to close a running $app_name;
                without this flag, deployment refuses while the app is running
@@ -67,7 +67,7 @@ EOF
 	if [[ -n "${app_entry:-}" ]]; then
 		cat <<EOF
 
-  --podman     opt into direct Podman deployment for this app
+  --podman     use direct Podman (the default for this app)
   --rollback   restore the previous direct Podman image from local storage
   --exec CMD   run a command in the active direct Podman container
 EOF
@@ -392,9 +392,7 @@ distrobox_app_main() {
 			desktop_exec "$@"
 			return
 		fi
-		if [[ -f "$(desktop_state_dir)/images" ]] || ! command -v distrobox >/dev/null; then
-			direct_podman=yes
-		fi
+		direct_podman=yes
 	fi
 	while [ $# -gt 0 ]; do
 		case "$1" in
