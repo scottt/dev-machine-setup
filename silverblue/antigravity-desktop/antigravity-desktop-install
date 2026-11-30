@@ -48,7 +48,14 @@ app_versions() {
 }
 
 app_remove_stale_launchers() {
-	rm -f "$HOME/.local/share/applications/${container}.desktop"
+	local data_dir="$HOME/.local/share" launcher icon
+	launcher="$data_dir/applications/${container}-antigravity-gui.desktop"
+	icon="$data_dir/icons/hicolor/512x512/apps/antigravity.png"
+	rm -f "$data_dir/applications/${container}.desktop"
+	# Use the exported PNG directly so the launcher does not depend on icon-theme lookup.
+	if [ -f "$launcher" ] && [ -r "$icon" ]; then
+		desktop-file-edit --set-icon="$icon" "$launcher"
+	fi
 }
 
 distrobox_app_main "$@"
