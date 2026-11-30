@@ -35,6 +35,32 @@ id=$(jq -er .imageId "$candidate")
 ./harness-release activate "$app" "$id"  # explicit promotion for new CLI launches
 ```
 
+### Use tt0's releases in an interactive shell on another machine
+
+On tt0, the preparation job tags each successfully qualified release as
+`localhost/headless-<app>:candidate`. An edge machine can follow these tags
+independently of the versions selected for tt0's shell and services. On
+evox1, use the same restricted SSH alias as the desktop image timers:
+
+```bash
+./install-update-timers --from tt0-images
+systemctl --user list-timers 'harness-cli-sync@*.timer'
+journalctl --user -u harness-cli-sync@codex.service -u harness-cli-sync@claude.service
+```
+
+The installer runs both sync jobs immediately. Each timer checks again
+between 06:00 and 06:30 local time and catches up a missed run. It fetches
+a missing image by immutable ID, stages the host payload and activates it for
+new shell invocations through `~/.local/bin`. Put that directory first on
+`PATH`. Existing processes continue with their selected release. The client
+jobs only manage CLI releases. The build-host installation still uses
+`./install-update-timers` without arguments.
+
+For an immediate retry, run `systemctl --user start harness-cli-sync@codex.service`
+or the equivalent Claude unit. If another installer owns `~/.local/bin/codex`
+or `claude`, preserve its launcher before first activation. The job refuses
+to overwrite an unrelated launcher. [SSH image host setup](../lib/README.md#setup-on-a-client)
+
 ### Desktop and headless version dependencies
 
 The desktop and headless releases have separate version numbers. We found

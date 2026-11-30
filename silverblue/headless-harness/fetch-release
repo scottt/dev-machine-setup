@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Fetch a qualified image and select its host executable for new CLI launches.
+set -euo pipefail
+[[ $# == 3 && ( $1 == claude || $1 == codex ) && $2 == --from && $3 != -* && -n $3 ]] || {
+    echo 'usage: fetch-release {codex|claude} --from HOST' >&2
+    exit 2
+}
+app=$1
+source_host=$3
+root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app"
+package="$(dirname -- "$0")/harness-release"
+mkdir -p "$root"
+exec 8>"$root/fetch.lock"
+flock 8
+
+remote=(ssh -o BatchMode=yes -o ConnectTimeout=15 -- "$source_host")
+image="localhost/headless-$app:candidate"
+id=$("${remote[@]}" podman image inspect "$image" | jq -er '.[0].Id | select(test("^[a-f0-9]{64}$"))')
+if podman image exists "$id"; then
+    echo "$app: image $id already present"
+else
+    status=$?
+    (( status == 1 )) || exit "$status"
+    echo "$app: fetching $id from $source_host"
+    "${remote[@]}" podman save "$id" | podman load --quiet >/dev/null
+fi
+# Stage by the requested digest. A failed copy or validation never reaches activation.
+"$package" stage "$app" "$id"
+if [[ $(readlink "$root/current") == "releases/$id" && -x "$root/launch" &&
+      $(readlink "$HOME/.local/bin/$app") == "$root/launch" ]]; then
+    echo "$app: already active"
+else
+    "$package" activate "$app" "$id"
+fi

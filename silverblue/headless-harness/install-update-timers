@@ -3,10 +3,29 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 tools="$HOME/.local/share/headless-harness/tools"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+case $# in
+    0) unit=headless-harness-update ;;
+    2)
+        [[ $1 == --from && $2 =~ ^[[:alnum:]_][[:alnum:]_.@-]*$ ]] || {
+            echo "usage: $0 [--from SSH_HOST]" >&2; exit 2;
+        }
+        unit=harness-cli-sync ;;
+    *) echo "usage: $0 [--from SSH_HOST]" >&2; exit 2 ;;
+esac
 mkdir -p -- "$tools" "$units"
-install -m755 prepare-release harness-release "$tools/"
-install -m644 releases.json Containerfile "$tools/"
-install -m644 headless-harness-update@.{service,timer} "$units/"
+install -m755 harness-release "$tools/"
+install -m644 releases.json "$tools/"
+if [[ $unit == harness-cli-sync ]]; then
+    install -m755 fetch-release "$tools/"
+    config=$(mktemp "$tools/.cli-source.XXXXXXXX")
+    trap 'rm -f -- "$config"' EXIT
+    echo "HARNESS_SOURCE=$2" > "$config"
+    mv -fT "$config" "$tools/cli-source.env"
+else
+    install -m755 prepare-release "$tools/"
+    install -m644 Containerfile "$tools/"
+fi
+install -m644 "$unit@"{.service,.timer} "$units/"
 systemctl --user daemon-reload
-systemctl --user enable --now headless-harness-update@{claude,codex}.timer
-systemctl --user start headless-harness-update@{claude,codex}.service
+systemctl --user enable --now "$unit@"{claude,codex}.timer
+systemctl --user start "$unit@"{claude,codex}.service

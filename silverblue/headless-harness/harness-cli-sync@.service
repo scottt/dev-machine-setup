@@ -1,0 +1,8 @@
+[Unit]
+Description=Fetch, stage and activate the %i CLI from the image host
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.local/share/headless-harness/tools/cli-source.env
+ExecStart=%h/.local/share/headless-harness/tools/fetch-release %i --from ${HARNESS_SOURCE}
+TimeoutStartSec=45min

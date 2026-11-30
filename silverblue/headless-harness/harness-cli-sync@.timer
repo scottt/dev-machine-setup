@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the image host daily for a qualified %i CLI
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
