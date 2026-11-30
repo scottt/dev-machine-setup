@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Check staged blobs or commit trees before publication. Never print matched text."""
+import argparse
+import hashlib
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+RULES = {
+    "account-path": r"(?<![\w$])/(?:var/)?home/(?!(?:linuxbrew|vagrant|ubuntu)(?:[/\s`\x22]|$))[a-z][\w.-]*|/Users/[a-z][\w.-]*|[a-z]:\\Users\\[a-z][\w.-]*",
+    "assigned-secret": r"""\b(?:api[_-]?key|password|client[_-]?secret|access[_-]?token)\s*["']?\s*[:=]\s*["'][a-z0-9+/=_-]{12,}["']""",
+    "hardware-address": r"(?<![0-9a-f])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])",
+    "local-dns": r"\b[a-z0-9][a-z0-9.-]*\.(?:lan|internal|home\.arpa|local)\b(?![.\w-])",
+    "peer-record": r"gsconnect[/]device/[^\s\]$]+|(?:^|\s)(?:ssid|last-connection)\s*=\s*['\"]?[\w-]+",
+    "connection-profile": r"(?:uuid|connection)[^\n]{0,80}?\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
+    "key-material": r"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|CERTIFICATE)-----|\bssh-(?:rsa|ed25519) [A-Za-z0-9+/]{40,}",
+    "credential": r"\b(?:gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{40,}|AKIA[A-Z0-9]{16}|sk-(?:proj-)?[a-z0-9_-]{24,}|xox[baprs]-[a-z0-9-]{18,})\b",
+    "url-password": r"[a-z][\w+.-]*://[^\s/:@]+:[^\s/@$<>{}]+@",
+}
+PATTERNS = {k: re.compile(v, re.I) for k, v in RULES.items()}
+IP_TOKEN = re.compile(r"(?<![\w:.])(?:\d{1,3}(?:\.\d{1,3}){3}(?![\w.])|[a-fA-F\d:]*:[a-fA-F\d:]+)")
+# RFC 1918, shared address space and link-local prefixes.
+V4_PREFIXES = (("10", 8), ("172.16", 12), ("192.168", 16), ("100.64", 10), ("169.254", 16))
+NETWORKS = [ipaddress.ip_network(f"{prefix}{'.0' * (3 - prefix.count('.'))}/{bits}")
+            for prefix, bits in V4_PREFIXES]
+NETWORKS += [ipaddress.ip_network(f"{prefix}::/{bits}") for prefix, bits in (("fc00", 7), ("fe80", 10))]
+
+# The tracked wallpaper pixel has been reviewed, including its PNG metadata.
+REVIEWED_BINARY = {"gnome/data/bg.png": "7c727ba1287176be7542b4ec9f36ca557334d847b32b76484b7dfe879d5f2c9f"}
+
+
+def categories(value, terms):
+    hits = {name for name, pattern in PATTERNS.items() if pattern.search(value)}
+    if any(term in value.casefold() for term in terms):
+        hits.add("private-term")
+    for match in IP_TOKEN.finditer(value):
+        try:
+            address = ipaddress.ip_address(match[0])
+        except ValueError:
+            continue
+        if any(address in net for net in NETWORKS):
+            hits.add("internal-address")
+    return hits
+
+
+def git(*args):
+    return subprocess.run(["git", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          check=True).stdout
+
+
+def commit(revision):
+    return git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
+
+
+def entries(tree):
+    listing = git("ls-files", "--stage", "-z") if tree is None else git("ls-tree", "-rz", tree)
+    for record in listing.split(b"\0"):
+        if not record:
+            continue
+        meta, raw_path = record.split(b"\t", 1)
+        if tree is None:
+            mode, oid, stage = meta.split()
+            if stage != b"0":
+                raise ValueError("resolve index conflicts before scanning")
+        else:
+            mode, _, oid = meta.split()
+        yield os.fsdecode(raw_path), mode, oid
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--ref", action="append", metavar="REV", help="check a named commit (repeatable)")
+    source.add_argument("--staged", action="store_true", help="check the whole Git index")
+    parser.add_argument("--base", help="also check every incoming commit since this ancestor")
+    parser.add_argument("--terms-file", default=os.environ.get("PUBLIC_TREE_TERMS"),
+                        help="private file with one case-insensitive literal per line")
+    args = parser.parse_args()
+    if args.base and (args.staged or len(args.ref or ["HEAD"]) != 1):
+        parser.error("--base requires a single commit tip")
+    terms_path = Path(args.terms_file).resolve() if args.terms_file else None
+    os.chdir(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n")))
+    terms = []
+    if terms_path:
+        terms = [line.strip().casefold() for line in terms_path.read_text().splitlines()
+                 if line.strip()]
+    findings = 0
+
+    def report(label, path, issues, line=None):
+        nonlocal findings
+        if issues:
+            if categories(path, terms):
+                path = "<redacted-" + hashlib.sha256(os.fsencode(path)).hexdigest()[:12] + ">"
+            location = json.dumps(path)
+            if line:
+                location += f":{line}"
+            for issue in sorted(issues):
+                findings += 1
+                print(f"{label} {location} {issue}")
+
+    trees = {}
+    if args.staged:
+        trees[None] = "index"
+    else:
+        for ref in args.ref or ["HEAD"]:
+            oid = commit(ref)
+            report(oid[:12], "<ref>", categories(ref, terms))
+            trees[oid] = oid[:12]
+        if args.base:
+            base = commit(args.base)
+            if subprocess.run(["git", "merge-base", "--is-ancestor", base, oid]).returncode:
+                raise ValueError("base must be an ancestor of the tip")
+            for rev in git("rev-list", f"{base}..{oid}").decode().splitlines():
+                trees[rev] = rev[:12]
+    blobs = {}
+    for tree, label in trees.items():
+        if tree:
+            subject = git("show", "-s", "--format=%s", tree).decode(errors="replace")
+            report(label, "<commit subject>", categories(subject, terms))
+        for path, mode, oid in entries(tree):
+            report(label, path, categories(path, terms))
+            if mode not in (b"100644", b"100755", b"120000"):
+                report(label, path, {"unreviewed-object"})
+                continue
+            if oid not in blobs:
+                data = git("cat-file", "blob", oid)
+                try:
+                    if b"\0" in data:
+                        raise ValueError
+                    lines = data.decode().splitlines()
+                except ValueError:
+                    blobs[oid] = (hashlib.sha256(data).hexdigest(), ())
+                else:
+                    blobs[oid] = (None, [(i, hits) for i, line in enumerate(lines, 1)
+                                         if (hits := categories(line, terms))])
+            binary, matches = blobs[oid]
+            if binary and binary != REVIEWED_BINARY.get(path):
+                report(label, path, {"unreviewed-binary"})
+            for line, hits in matches:
+                report(label, path, hits, line)
+    print(f"{len(trees)} tree(s), {len(blobs)} distinct blobs, {findings} finding(s)")
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        sys.exit("Could not read a requested ref, index, blob or terms file, or the base is invalid.")
