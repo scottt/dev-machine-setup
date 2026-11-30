@@ -8,11 +8,13 @@ desktop-user capability checks are in place.
 
 ## Remaining work
 
-- [ ] **Refresh the deployment baseline.** Capture twice through the graphical
+- [x] **Refresh the deployment baseline.** Capture twice through the graphical
   user manager. Compare against the committed pre-rollout snapshot and
   review every changed observation before updating the JSON and inventory.
   Record app image IDs, legacy observation availability and outstanding
-  capability failures. Preserve the earlier evidence in Git.
+  capability failures. Preserve the earlier evidence in Git. Two byte-identical captures show nine
+  passing direct checks per app and the three remaining timezone failures.
+  The inventory records all 32 changes, including five legacy font results.
 - [ ] **Resolve timezone, locale and PID limits.** Compare the graphical
   session with the three direct runtimes and retained Distrobox evidence.
   Exercise winter and summer offsets, locale availability and character

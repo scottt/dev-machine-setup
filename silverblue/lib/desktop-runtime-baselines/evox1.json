@@ -5,16 +5,16 @@
         "app_version": "2.36.0-5596661662220288",
         "checks": {
           "font_bopomofo": {
-            "detail": "4 unknown glyph(s) in sample",
-            "status": "fail"
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
           },
           "font_cjk": {
-            "detail": "5 unknown glyph(s) in sample",
-            "status": "fail"
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
           },
           "font_return": {
-            "detail": "3 unknown glyph(s) in sample",
-            "status": "fail"
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
           },
           "gpu": {
             "detail": "opened host-accessible GPU nodes read/write",
@@ -45,7 +45,7 @@
             "status": "pass"
           }
         },
-        "image_id": "9295f4161e765a1510bf80119cc509c291f39a5f658e892502d2f240bae41127",
+        "image_id": "00cc5ec06a23941a81cb719db3a43fd787d7f1630460afaee6f500f488dc4915",
         "observations": {
           "app_process": {
             "cwd": "$HOME",
@@ -68,6 +68,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -79,7 +80,10 @@
               "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
               "/dev <- /dev (bind rw)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
-              "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1
+              "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
+              "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -87,7 +91,9 @@
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
-              "/tmp"
+              "$HOME/<child>",
+              "/tmp",
+              "/usr/local/share/fonts"
             ],
             "uts_namespace": "private",
             "working_directory": "$HOME"
@@ -100,6 +106,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -121,12 +128,12 @@
               "/run/host": false,
               "/tmp": true,
               "/tmp/.X11-unix": true,
-              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts": true,
               "/usr/local/share/fonts/host-local": false,
               "/usr/local/share/fonts/host-system": false,
               "/usr/local/share/icons": false,
               "/usr/local/share/themes": false,
-              "/usr/share/fonts": false,
+              "/usr/share/fonts": true,
               "/usr/share/icons": false,
               "/usr/share/themes": false
             },
@@ -171,16 +178,16 @@
         "app_version": "2.35.2-4585983447007232",
         "checks": {
           "font_bopomofo": {
-            "detail": "sample rendered with zero unknown glyphs",
-            "status": "pass"
+            "detail": "4 unknown glyph(s) in sample",
+            "status": "fail"
           },
           "font_cjk": {
-            "detail": "sample rendered with zero unknown glyphs",
-            "status": "pass"
+            "detail": "5 unknown glyph(s) in sample",
+            "status": "fail"
           },
           "font_return": {
-            "detail": "sample rendered with zero unknown glyphs",
-            "status": "pass"
+            "detail": "3 unknown glyph(s) in sample",
+            "status": "fail"
           },
           "gpu": {
             "detail": "opened host-accessible GPU nodes read/write",
@@ -356,7 +363,7 @@
             "status": "pass"
           }
         },
-        "image_id": "629ba039a7cf907c820d69935e9d92fc4210531644a6dbdd6583546105483dba",
+        "image_id": "a2d2f8ff617b0f0b54599df735d8d04eda92a0541fe6be419f0316f6b7f6b2cc",
         "observations": {
           "app_process": {
             "cwd": "$HOME",
@@ -379,6 +386,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -391,7 +399,10 @@
               "/dev <- /dev (bind rw)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
               "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
-              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1
+              "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1,
+              "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -399,7 +410,9 @@
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
-              "/tmp"
+              "$HOME/<child>",
+              "/tmp",
+              "/usr/local/share/fonts"
             ],
             "uts_namespace": "private",
             "working_directory": "$HOME"
@@ -412,6 +425,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -433,12 +447,12 @@
               "/run/host": false,
               "/tmp": true,
               "/tmp/.X11-unix": true,
-              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts": true,
               "/usr/local/share/fonts/host-local": false,
               "/usr/local/share/fonts/host-system": false,
               "/usr/local/share/icons": false,
               "/usr/local/share/themes": false,
-              "/usr/share/fonts": false,
+              "/usr/share/fonts": true,
               "/usr/share/icons": false,
               "/usr/share/themes": false
             },
@@ -483,12 +497,12 @@
         "app_version": "26.1120.50957-1",
         "checks": {
           "font_bopomofo": {
-            "detail": "sample rendered with zero unknown glyphs",
-            "status": "pass"
+            "detail": "4 unknown glyph(s) in sample",
+            "status": "fail"
           },
           "font_cjk": {
-            "detail": "sample rendered with zero unknown glyphs",
-            "status": "pass"
+            "detail": "5 unknown glyph(s) in sample",
+            "status": "fail"
           },
           "font_return": {
             "detail": "sample rendered with zero unknown glyphs",
@@ -668,7 +682,7 @@
             "status": "pass"
           }
         },
-        "image_id": "427006c7f1421bb037e4b1b805e0f0a44602a3b2c05f2f40367cce997895b0eb",
+        "image_id": "d4f36431b924f7e60b064256863b2e09ed06a5718d0460dbedcf58a4a7003b19",
         "observations": {
           "app_process": {
             "cwd": "$HOME",
@@ -691,6 +705,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -703,7 +718,10 @@
               "/dev <- /dev (bind rw)": 1,
               "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
               "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
-              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1
+              "/usr/lib/fontconfig/cache <- /usr/lib/fontconfig/cache (bind ro)": 1,
+              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1,
+              "/usr/share/fonts <- /usr/share/fonts (bind ro)": 1,
+              "/var/cache/fontconfig <- /usr/lib/fontconfig/cache (bind ro)": 1
             },
             "network_mode": "host",
             "pid_namespace": "host",
@@ -711,7 +729,9 @@
             "privileged": true,
             "readonly_root": false,
             "tmpfs": [
-              "/tmp"
+              "$HOME/<child>",
+              "/tmp",
+              "/usr/local/share/fonts"
             ],
             "uts_namespace": "private",
             "working_directory": "$HOME"
@@ -724,6 +744,7 @@
               "SSH_AUTH_SOCK",
               "WAYLAND_DISPLAY",
               "XAUTHORITY",
+              "XDG_CACHE_HOME",
               "XDG_CURRENT_DESKTOP",
               "XDG_RUNTIME_DIR",
               "XDG_SESSION_TYPE"
@@ -745,12 +766,12 @@
               "/run/host": false,
               "/tmp": true,
               "/tmp/.X11-unix": true,
-              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts": true,
               "/usr/local/share/fonts/host-local": false,
               "/usr/local/share/fonts/host-system": false,
               "/usr/local/share/icons": false,
               "/usr/local/share/themes": false,
-              "/usr/share/fonts": false,
+              "/usr/share/fonts": true,
               "/usr/share/icons": false,
               "/usr/share/themes": false
             },

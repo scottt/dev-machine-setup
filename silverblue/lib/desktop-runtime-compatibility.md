@@ -15,7 +15,7 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Rootless confinement, devices and groups | **Matched by request.** Both run rootless with privileged device visibility. Direct Podman seeds host supplementary groups explicitly. | All three live app PIDs had the host UID/GID and supplementary groups. Radeon Vulkan, AV1, OpenCL and TPM-backed ChatGPT pairing passed. Distrobox also has optional proprietary NVIDIA library integration. There is no direct equivalent configured, and NVIDIA was outside the Radeon test. |
 | Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, an explicit list of external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. Plugins and file pickers using external mounts need a workspaces or portal test for those paths. |
 | User name, shell and working directory | **Mixed.** Direct launch deliberately starts in the canonical home. Distrobox can translate an external caller CWD through `/run/host`. The image's passwd name and shell are incidental. | All three app processes started in the host home. The host and both live legacy containers resolve the UID as `scottt` with Bash. Direct Fedora apps resolve `scottt` with `/bin/sh`. Legacy Claude’s passwd file maps UID 1000 to `scottt` with `/usr/bin/bash`. Direct Claude’s Ubuntu image maps it to `ubuntu` with `/bin/bash`. Same UID and home are verified. Login-shell and app-spawned tool behavior still need an explicit parity decision. |
-| Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The checked-in baseline records the earlier running containers. Visual verification of the Antigravity permission prompt remains open. |
+| Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The post-rollout baseline records all three live apps passing the font probes. Visual verification of the Antigravity permission prompt remains open. |
 | Themes, icons and cursors | **Unaccepted drift.** Distrobox maps host theme and icon directories. Direct launch has no equivalent mounts. | Confirmed in both running legacy containers and the direct mount checks. App tray assets work via the shared runtime directory. That only verifies each app's own tray icon. Host icon fallbacks, cursor themes, and custom GTK themes remain unverified. |
 | SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH. Git was absent from the standard binary directories in legacy Claude and from direct Claude’s exec PATH. Claude’s 6.28899.6 Debian package declares no Git dependency, and the image explicitly installs the recommended `openssh-client`. Track Git as an observation. The XDG search-path differences remain open. |
 | Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. The launchers have Wayland and IME support, but an actual input-method comparison is still open. Host proxy environment and trust-store equivalence were not tested. |
@@ -76,14 +76,14 @@ point where applicable. Check which entry points the Linux build supports
 and which ones our desktop entry or launcher should expose. Verify each
 proposed addition on Linux before adopting it.
 
-## Reviewed evox1 capture, 2026-11-30
+## Pre-rollout evox1 capture, 2026-11-30
 
 Two independent captures from the graphical user manager were byte-identical.
 The saved observation covers three running direct apps, two running legacy
 containers with no matching Electron main process, and the stopped legacy
 Claude container. Direct Antigravity was version 2.36.0 and its legacy
 counterpart was 2.35.2. ChatGPT and Claude each had the same app release on
-both backends. Full versions and image IDs are in the [snapshot](desktop-runtime-baselines/evox1.json).
+both backends. The pre-rollout snapshot is retained in Git at commit `55b27b9`.
 
 | Direct capability | Antigravity | ChatGPT | Claude |
 | --- | --- | --- | --- |
@@ -103,6 +103,23 @@ The collector identified all three direct Electron main processes. Their
 `/proc/PID/environ` files contained no recognizable assignments. The snapshot
 therefore marks their environment as unobserved. Configured environment names
 and exec environment names remain available independently.
+
+## Post-rollout evox1 baseline, 2026-11-30
+
+Two independent captures were byte-identical. The running direct image IDs
+were Antigravity `00cc5ec06a23`, ChatGPT `a2d2f8ff617b` and Claude
+`d4f36431b924`. All three passed nine of the ten direct capability checks.
+Timezone remained UTC at both sampled instants, against UTC+8 on the host.
+
+Review against the pre-rollout baseline found 32 changed observations. Each
+direct container gained the host font and cache mounts, private tmpfs mounts,
+the cache environment setting, and the expected effective font mount points.
+Antigravity's three direct rendering results changed from fail to pass. Five
+legacy exec results also changed. Antigravity lost all three samples and
+ChatGPT lost both Chinese samples. These are observations of the retained
+containers' current exec context. The cause of the legacy change is unverified.
+The legacy Claude container remained stopped. The earlier snapshot remains
+the historical migration reference. [Current baseline](desktop-runtime-baselines/evox1.json)
 
 ## System font qualification
 
