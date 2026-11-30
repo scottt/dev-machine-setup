@@ -15,6 +15,7 @@ app_name="Google Antigravity"
 app_id="antigravity-desktop"
 app_dir="$script_dir"
 app_icon="antigravity"
+app_absolute_launcher_icon=yes
 app_icon_size=512
 app_icon_path="/usr/share/icons/hicolor/512x512/apps/antigravity.png"
 app_entry="/usr/local/bin/antigravity-gui"

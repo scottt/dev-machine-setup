@@ -74,6 +74,9 @@ desktop_install_launcher() (
 		sh "$app_entry" "$app_icon_path" > "$new_icon"
 	test -s "$new_icon"
 	while IFS= read -r line; do
+		if [[ $line == Icon=* && ${app_absolute_launcher_icon:-no} == yes ]]; then
+			line="Icon=$assets/$app_icon.png"
+		fi
 		case "$line" in
 		Exec=*) printf 'Exec="%s" --launch %%U\n' "$script" ;;
 		*) printf '%s\n' "$line" ;;

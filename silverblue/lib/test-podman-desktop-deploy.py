@@ -68,6 +68,39 @@ class DirectDeploymentTests(unittest.TestCase):
         self.run_mode("--rollback")
         self.assertEqual(self.record.read_text(), "first second second\n")
 
+    def test_antigravity_launcher_points_to_exported_icon_after_update_and_rollback(self):
+        installer = LIB.parent / "antigravity-desktop/antigravity-desktop-install"
+        data = self.state / "desktop data"
+        # Use the real installer and launcher writer with two local image stand-ins.
+        tools = self.state / "bin"
+        tools.mkdir()
+        podman = tools / "podman"
+        podman.write_text("""#!/bin/sh
+case "$1 $2" in
+    'image inspect') echo "$CANDIDATE" ;;
+    'image exists'|'container inspect'|tag*) ;;
+    run*)
+        while [ "$1" != "--entrypoint" ]; do shift; done
+        printf '%s' "$3" ;;  # podman run ... --entrypoint /bin/sh IMAGE ...
+    *) exit 99 ;;
+esac
+""")
+        podman.chmod(0o755)
+        pgrep = tools / "pgrep"
+        pgrep.write_text("#!/bin/sh\nexit 1\n")
+        pgrep.chmod(0o755)
+        icon = data / "icons/hicolor/512x512/apps/antigravity.png"
+        entry = data / "applications/antigravity-antigravity-gui.desktop"
+        for mode, candidate, expected in (("--deploy", "first", "first"),
+                                          ("--deploy", "second", "second"),
+                                          ("--rollback", "second", "first")):
+            subprocess.run([installer, "--podman", mode], check=True, capture_output=True,
+                           env={**os.environ, "HOME": str(self.state), "XDG_STATE_HOME": str(self.state),
+                                "XDG_DATA_HOME": str(data), "PATH": f"{tools}:{os.environ['PATH']}",
+                                "CANDIDATE": candidate})
+            self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
+            self.assertEqual(icon.read_text(), expected)
+
     def test_invalid_candidate_keeps_active_image(self):
         self.run_mode("--podman", "--deploy", CANDIDATE="first")
         self.run_mode("--deploy", CANDIDATE="bad", INVALID="bad", expected_code=1)
