@@ -1,0 +1,173 @@
+#!/usr/bin/python3
+"""Check or restart tt0's paired Codex App Server using its selected OCI release."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+UNIT = "codex-headless.service"
+HOME = Path.home()
+SOCKET = HOME / ".codex/app-server-control/app-server-control.sock"
+RELEASES = HOME / ".local/share/headless-harness/codex/releases"
+QUALIFY = HOME / "work/scottt-projects/codex-headless/qualify.py"
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=15).strip()
+
+
+def selected_release():
+    manager = "org.freedesktop.systemd1"
+    lookup = output("busctl", "--user", "--json=short", "call", manager, "/org/freedesktop/systemd1",
+                    manager + ".Manager", "GetUnit", "s", UNIT)
+    [unit_path] = json.loads(lookup)["data"]
+    props = output("busctl", "--user", "--json=short", "get-property",
+                   manager, unit_path, manager + ".Service", "ExecStart")
+    [command] = json.loads(props)["data"]
+    argv = command[1]
+    prefix = ["/usr/bin/python3", str(HOME / ".local/libexec/codex-headless/start.py"),
+              "--unit", UNIT, "--socket", str(SOCKET), "--"]
+    if argv[:len(prefix)] != prefix:
+        raise RuntimeError("Unexpected service command or control socket. Check systemctl --user cat " + UNIT)
+    target = Path(argv[len(prefix)])
+    release_id = target.parent.parent.name
+    if target.parts[-2:] != ("bin", "codex") or not re.fullmatch(r"[0-9a-f]{64}", release_id):
+        raise RuntimeError("Select an executable staged release with select-codex-service first.")
+    expected = RELEASES.resolve(strict=True) / release_id / "bin/codex"
+    if target.resolve(strict=True) != expected or not os.access(expected, os.X_OK):
+        raise RuntimeError(f"Service executable must refer to the staged binary at {expected}")
+    return expected
+
+
+def service_pid():
+    props = dict(line.split("=", 1) for line in output(
+        "systemctl", "--user", "show", UNIT, "-p", "ActiveState", "-p", "MainPID",
+        "-p", "NeedDaemonReload").splitlines())
+    if props["ActiveState"] != "active" or props["NeedDaemonReload"] != "no" or int(props["MainPID"]) <= 0:
+        raise RuntimeError(f"Unit must be active with its configuration loaded: {props}")
+    return int(props["MainPID"])
+
+
+@contextmanager
+def connection(client_type, pid):
+    with open(os.devnull, "w") as log:
+        client = client_type(SOCKET, os.environ, log)
+        try:
+            peer = client.socket.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            peer_pid, uid, _ = struct.unpack("3i", peer)
+            if (peer_pid, uid) != (pid, os.getuid()):
+                raise RuntimeError("The control socket does not belong to the current unit MainPID.")
+            yield client
+        finally:
+            client.close()
+
+
+def enrollment(client):
+    state = client.call("remoteControl/status/read", {})
+    if state["status"] != "connected":
+        return None
+    ids = state["installationId"], state["environmentId"]
+    if not all(isinstance(value, str) and value for value in ids):
+        raise RuntimeError("Connected relay did not report both enrollment identifiers.")
+    return ids
+
+
+def check_idle(client):
+    cursor = None
+    pages = set()
+    busy = []
+    total = 0
+    while True:
+        page = client.call("thread/loaded/list", {"limit": 100, "cursor": cursor})
+        for thread in page["data"]:
+            record = client.call("thread/read", {"threadId": thread, "includeTurns": False})
+            status = record["thread"]["status"]["type"]
+            total += 1
+            if status != "idle":
+                busy.append(f"{thread} ({status})")
+        cursor = page["nextCursor"]
+        if cursor is None:
+            break
+        if cursor in pages:
+            raise RuntimeError("Repeated cursor while checking loaded threads.")
+        pages.add(cursor)
+    if busy:
+        raise RuntimeError("Restart blocked by non-idle threads: " + ", ".join(busy))
+    print(f"Idle check passed for {total} loaded threads.")
+
+
+def executable(pid):
+    return Path(os.readlink(f"/proc/{pid}/exe"))
+
+
+def cutover(apply):
+    pid = service_pid()
+    target = selected_release()
+    running = executable(pid)
+    print(f"Running PID {pid}: {running}\nSelected: {target}", flush=True)
+    client_type = runpy.run_path(str(QUALIFY))["Client"]
+    with connection(client_type, pid) as client:
+        original = enrollment(client)
+        if original is None:
+            raise RuntimeError("Existing Remote Control enrollment is offline. Check pairing status first.")
+        if running != target:
+            check_idle(client)
+    if running != target and apply:
+        if service_pid() != pid or selected_release() != target:
+            raise RuntimeError("Service or selected release changed during preflight. Run again.")
+        print(f"Restarting {UNIT}…", flush=True)
+        subprocess.run(["systemctl", "--user", "restart", UNIT], check=True, timeout=210)
+        new_pid = service_pid()
+        if new_pid == pid or executable(new_pid) != target:
+            raise RuntimeError("Restart did not yield a new MainPID running the selected executable.")
+        with connection(client_type, new_pid) as client:
+            deadline = time.monotonic() + 60
+            restored = enrollment(client)
+            while restored is None and time.monotonic() < deadline:
+                time.sleep(1)
+                restored = enrollment(client)
+            if restored != original:
+                raise RuntimeError("Original relay enrollment did not reconnect. Inspect the unit journal.")
+        if service_pid() != new_pid or selected_release() != target:
+            raise RuntimeError("Unit or release changed during verification.")
+        print(f"PID {new_pid} is running the selected release with the original relay enrollment connected.")
+    elif running == target:
+        print("Selected release is already running with Remote Control connected.")
+    else:
+        print("Preflight passed. Run with --apply during the idle window.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="perform the cutover (default: read-only preflight)")
+    args = parser.parse_args()
+    if not args.apply:
+        cutover(False)
+        return 0
+    lock = Path(os.environ["XDG_RUNTIME_DIR"]) / "codex-headless-cutover.lock"
+    with lock.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        cutover(True)
+    print("On evox1, open an existing tt0R conversation in ChatGPT using the existing pairing.")
+    if sys.stdin.isatty() and input("Did its conversation history load without re-pairing? [y/N] ").lower() in ("y", "yes"):
+        print("Cutover verified from evox1.")
+        return 0
+    print("Server verified. Desktop reconnect confirmation is pending.", file=sys.stderr)
+    return 3
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, ValueError, KeyError, IndexError, AssertionError,
+            subprocess.SubprocessError, EOFError) as error:
+        sys.exit(f"cutover-codex-service: {error}")

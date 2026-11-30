@@ -50,11 +50,32 @@ from `~/work/scottt-projects/codex-headless`. Keep the same unit, account,
 This installs a user-unit drop-in and reloads systemd's configuration. The
 running server keeps its PID and executable. At its next start the adoption
 helper will require the immutable staged executable. A shell wrapper cannot
-pass that helper's executable identity check. At an idle maintenance window,
-restart the service, compare `/proc/MAINPID/exe` with the selected release,
-run `~/work/scottt-projects/codex-headless/pair-phone --status`, then open
-an existing tt0R conversation on the edge machine. Paired Remote Control and
-SSH are separate routes. To roll back the service, select the prior staged
+pass that helper's executable identity check.
+
+Run the read-only preflight from a shell on tt0. It reads the selected
+release from the effective systemd unit, checks the existing relay enrollment
+and lists any threads that would block a restart.
+
+```bash
+./cutover-codex-service
+```
+
+During an idle window, keep clients from starting new turns and run
+`./cutover-codex-service --apply` from a terminal independent of the service
+(an ordinary SSH shell works). The script repeats preflight before restarting.
+The idle check is a snapshot, so a client could still start a turn between
+the check and the restart. The script verifies the replacement process is
+running the selected release and that the relay reconnects with the original
+installation and environment IDs. Running it again skips the restart if the
+selected executable is already serving.
+
+When prompted, open an existing **tt0R** conversation in ChatGPT on evox1
+through its paired Remote Control entry and confirm its history loaded.
+Exit status 3 means the server passed but desktop confirmation is pending,
+including when running without an interactive terminal. A failed preflight
+or server check exits 1. If startup or verification fails, inspect
+`journalctl --user -u codex-headless.service` before retrying.
+To roll back the service, select the prior staged
 Codex ID or remove this specific drop-in and reload to restore the base unit.
 Service restarts can interrupt turns. Keep the original Homebrew installation
 available until the old process has exited and the new pairing check passes.
