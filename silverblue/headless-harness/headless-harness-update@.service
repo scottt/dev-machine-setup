@@ -1,0 +1,7 @@
+[Unit]
+Description=Package and stage the latest %i headless CLI
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/headless-harness/tools/prepare-release %i
+TimeoutStartSec=45min

@@ -6,6 +6,55 @@ usual shell, worktrees, tools, plugins, session state and credentials.
 The release image contains only the vendor payload. Codex includes its
 code-mode host, exec server, ripgrep and resources.
 
+## Scheduled packaging on tt0
+
+Run `./install-update-timers` as the desktop user on tt0. It installs two
+independent systemd user timers, enables them and runs both preparation jobs
+once. Each checks daily between 04:30 and 05:00 host time and catches up a
+missed run. Codex follows the published GitHub release for the Linux x86-64
+package. Claude follows Anthropic's `latest` channel, the channel used by
+our former Homebrew cask. [Codex releases](https://github.com/openai/codex/releases)
+· [Claude release channels](https://code.claude.com/docs/en/setup#release-channels)
+
+The job obtains the upstream SHA-256, builds a missing OCI image, and stages
+it by immutable image ID. It checks the local image labels against upstream
+metadata even on a cache hit. With a disposable home it checks the Codex
+protocol schema for the thread and relay methods we use, or the Claude CLI
+for background launch, attachment and Remote Control. A successful run
+publishes `candidate.json` with the version, source URL, checksum and image
+ID. A failure preserves the previous candidate. The checked-in
+`releases.json` remains the input for manual pinned builds.
+
+```bash
+systemctl --user list-timers 'headless-harness-update@*.timer'
+journalctl --user -u headless-harness-update@codex.service
+app=codex  # or claude
+candidate="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app/candidate.json"
+jq . "$candidate"
+id=$(jq -er .imageId "$candidate")
+./harness-release activate "$app" "$id"  # explicit promotion for new CLI launches
+```
+
+### Desktop and headless version dependencies
+
+The desktop and headless releases have separate version numbers. We found
+feature-specific requirements, but no published requirement to update them
+in lockstep. Build and stage independently. Coordinate promotion around the
+connection that will actually use the executable.
+
+For example, on 2026-11-30 the packaged ChatGPT RPM `26.1120.50957-1`
+reported `codex-cli 0.171.0-alpha.13.2` from its bundled executable.
+The paired tt0 server was running Codex `0.172.0`. Its existing conversation
+had already resumed on evox1. That pairing is evidence for this version
+combination. [Desktop reconnect record](../lib/desktop-runtime-compatibility.md)
+
+| Connection from evox1 | Executable on tt0 | What to verify when either end changes |
+| --- | --- | --- |
+| ChatGPT Desktop over SSH | Desktop starts the Codex app server using `codex` from the remote login shell's PATH. CLI activation affects the next launch. | Open a project over SSH and resume a conversation. [OpenAI SSH setup](https://learn.chatgpt.com/docs/remote-connections) |
+| ChatGPT Desktop to paired tt0R | The systemd unit pins a specific Codex release. Selecting a CLI for the shell and selecting this service release are separate operations. | Run the idle cutover below, then reopen an existing paired thread on evox1. The schema check covers method availability. The actual client exercises feature and relay compatibility. [Codex app-server protocol](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/README.md) |
+| Claude Desktop over SSH | Desktop installs its own versioned helper and CLI in `~/.claude/remote/`. A Desktop update can replace the helper on reconnect and end a running task. | Schedule Desktop upgrades around long-running Desktop-owned SSH tasks. Reconnect to a disposable SSH task to check the new build. [Anthropic SSH lifecycle](https://code.claude.com/docs/en/desktop#limits-while-desktop-is-disconnected) |
+| Claude Desktop controlling a tt0 CLI session | The packaged `claude` starts the background worker on tt0. Both clients need support for the Remote Control features in use. | Start a disposable `--bg --remote-control` session, open it on evox1 and attach to the same worker on tt0. Drain older workers before changing supervisors. [Remote Control requirements](https://code.claude.com/docs/en/remote-control#requirements) |
+
 ## Build, stage and activate
 
 From this directory, run these steps separately for each app:

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+tools="$HOME/.local/share/headless-harness/tools"
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+mkdir -p -- "$tools" "$units"
+install -m755 prepare-release harness-release "$tools/"
+install -m644 releases.json Containerfile "$tools/"
+install -m644 headless-harness-update@.{service,timer} "$units/"
+systemctl --user daemon-reload
+systemctl --user enable --now headless-harness-update@{claude,codex}.timer
+systemctl --user start headless-harness-update@{claude,codex}.service
