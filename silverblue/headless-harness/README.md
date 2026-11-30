@@ -161,7 +161,9 @@ On 2026-12-01 the Codex and Claude Code Homebrew casks were removed from
 tt0 and evox1. The isolated qualification passed with a 150-second client
 disconnect. The production server kept its PID and connected relay enrollment,
 and all five previously loaded threads remained readable. Claude's supervisor
-kept its PID and the CLI listed the same eleven session IDs.
+kept its PID and the CLI listed the same eleven session IDs. After removal,
+the user opened an existing tt0R conversation in ChatGPT Desktop on evox1 and
+confirmed its history loaded through the existing pairing.
 
 ## Claude background sessions and systemd
 
