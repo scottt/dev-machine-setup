@@ -18,7 +18,7 @@ UNIT = "codex-headless.service"
 HOME = Path.home()
 SOCKET = HOME / ".codex/app-server-control/app-server-control.sock"
 RELEASES = HOME / ".local/share/headless-harness/codex/releases"
-QUALIFY = HOME / "work/scottt-projects/codex-headless/qualify.py"
+QUALIFY = Path(os.environ.get("CODEX_HEADLESS_QUALIFY", HOME / "work/codex-headless/qualify.py"))
 
 
 def output(*args):

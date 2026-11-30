@@ -67,7 +67,7 @@ Connect to remote host over **TLS** → Hostname: `<host>`*.
 
 - The server cert CN must match the hostname clients use in the URI. To connect
   by IP or alternate name, reissue with extra SANs:
-  `sudo SERVER_SAN_IP="192.168.1.10" SERVER_SAN_DNS="myhost.lan" FORCE=1 ./setup-libvirt-remote`
+  `sudo SERVER_SAN_IP="192.0.2.10" SERVER_SAN_DNS="hypervisor.example.net" FORCE=1 ./setup-libvirt-remote`
 - To restrict which client certs are accepted, list their DNs:
   `sudo LIBVIRT_TLS_ALLOWED_DN="O=dev-machine-setup,CN=my-laptop" ./setup-libvirt-remote`
   (find a cert's DN with `certtool -i < clientcert.pem | grep Subject`).

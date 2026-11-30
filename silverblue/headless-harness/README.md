@@ -136,6 +136,8 @@ running server keeps its PID and executable. At its next start the adoption
 helper will require the immutable staged executable. A shell wrapper cannot
 pass that helper's executable identity check.
 
+The preflight uses the client in `~/work/codex-headless/qualify.py`.
+If the helper lives elsewhere, set `CODEX_HEADLESS_QUALIFY` to its absolute path.
 Run the read-only preflight from a shell on the agent host. It reads the selected
 release from the effective systemd unit, checks the existing relay enrollment
 and lists any threads that would block a restart.

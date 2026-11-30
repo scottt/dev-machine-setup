@@ -9,14 +9,12 @@ set debuginfod enabled off
 
 #source ~/share/gdb/xxd-gdb.py
 
-#add-auto-load-safe-path /home/scottt/work/aple
-
 set print asm-demangle on
 
 ####
 # added by ctf-tools
 define init-pwndbg
-    source /home/scottt/work/ctf-tools/pwndbg/pwndbg/gdbinit.py
+    source ~/work/ctf-tools/pwndbg/pwndbg/gdbinit.py
 end
 document init-pwndbg
     Initializes the pwndbg gdb extension (https://github.com/pwndbg/pwndbg)
