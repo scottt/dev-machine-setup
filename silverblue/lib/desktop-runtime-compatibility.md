@@ -3,9 +3,8 @@
 The follow-up audit inspected all three direct Podman containers and the
 three retained Distrobox definitions. The retained Antigravity and ChatGPT
 containers were running, so their effective mounts and user settings
-were also checked. The retained Claude container was stopped. Its
-creation settings and Distrobox initialization code are the baseline for
-that comparison. The audit did not restart any app.
+were also checked. The retained Claude container was stopped. Its creation settings and retained root filesystem supplied
+configuration and package evidence. Live Claude Distrobox behavior was unavailable. The audit did not restart any app.
 
 | Surface | Disposition | Evidence and remaining verification |
 | --- | --- | --- |
@@ -15,10 +14,10 @@ that comparison. The audit did not restart any app.
 | Resource limits | **Unaccepted drift.** Distrobox sets unlimited PIDs. Direct Podman inherits a 2,048 PID limit. | All three pairs showed this difference. The direct probes reported a 524288 open-file limit and 250535 max processes per user. The original comparison found matching rlimits. The cgroup PID cap is separate and still needs a decision or an explicit parity setting. |
 | Rootless confinement, devices and groups | **Matched by request.** Both run rootless with privileged device visibility. Direct Podman seeds host supplementary groups explicitly. | All three live app PIDs had the host UID/GID and supplementary groups. Radeon Vulkan, AV1, OpenCL and TPM-backed ChatGPT pairing passed. Distrobox also has optional proprietary NVIDIA library integration. There is no direct equivalent configured, and NVIDIA was outside the Radeon test. |
 | Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, an explicit list of external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. Plugins and file pickers using external mounts need a workspaces or portal test for those paths. |
-| User name, shell and working directory | **Mixed.** Direct launch deliberately starts in the canonical home. Distrobox can translate an external caller CWD through `/run/host`. The image's passwd name and shell are incidental. | All three app processes started in the host home. The host and both live legacy containers resolve the UID as `scottt` with Bash. Direct Fedora apps resolve `scottt` with `/bin/sh`, and direct Claude resolves `ubuntu` with Bash. Same UID and home are verified. Login-shell and app-spawned tool behavior still need an explicit parity decision. |
-| Fonts | **Regression addressed in the launcher.** Direct launch now shares both host font directories read-only alongside image fonts and keeps the per-app Fontconfig cache. | Live direct containers were created before the change and lacked the new mounts. A disposable Antigravity run with the installed launcher options found coverage for Enter, Return, and Bopomofo glyphs. A visual check of the actual permission prompt remains open. |
+| User name, shell and working directory | **Mixed.** Direct launch deliberately starts in the canonical home. Distrobox can translate an external caller CWD through `/run/host`. The image's passwd name and shell are incidental. | All three app processes started in the host home. The host and both live legacy containers resolve the UID as `scottt` with Bash. Direct Fedora apps resolve `scottt` with `/bin/sh`. Legacy Claude’s passwd file maps UID 1000 to `scottt` with `/usr/bin/bash`. Direct Claude’s Ubuntu image maps it to `ubuntu` with `/bin/bash`. Same UID and home are verified. Login-shell and app-spawned tool behavior still need an explicit parity decision. |
+| Fonts | **Regression addressed in the launcher.** Direct launch shares each existing host system or site font directory read-only alongside image fonts and keeps the per-app Fontconfig cache. | Live direct containers were created before the change and lacked the new mounts. A disposable Antigravity run rendered all three samples with the host system font mount. Removing that one mount from the same image caused all three to fail. A visual check of the actual permission prompt remains open. |
 | Themes, icons and cursors | **Unaccepted drift.** Distrobox maps host theme and icon directories. Direct launch has no equivalent mounts. | Confirmed in both running legacy containers and the direct mount checks. App tray assets work via the shared runtime directory. That only verifies each app's own tray icon. Host icon fallbacks, cursor themes, and custom GTK themes remain unverified. |
-| SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH and lacked Git. No decision establishes that this tool or XDG gap is intended. |
+| SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH. Git was absent from the standard binary directories in legacy Claude and from direct Claude’s exec PATH. Claude’s 6.28899.6 Debian package declares no Git dependency, and the image explicitly installs the recommended `openssh-client`. Track Git as an observation. The XDG search-path differences remain open. |
 | Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. The launchers have Wayland and IME support, but an actual input-method comparison is still open. Host proxy environment and trust-store equivalence were not tested. |
 | Host helpers and UI integration | **Intentional replacement.** Use the app-specific desktop entry and a host browser helper instead of Distrobox export and its general host-exec wrapper. | The live host resolves `antigravity:`, `claude:`, and `codex:` to their packaged desktop entries. Restart and sign-in tests covered the live URI flow. Session bus, audio and keyring were checked previously. Arbitrary host file opening, portal behavior and dependencies on the generic Distrobox host-exec command remain unverified. |
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
@@ -77,29 +76,92 @@ point where applicable. Check which entry points the Linux build supports
 and which ones our desktop entry or launcher should expose. Verify each
 proposed addition on Linux before adopting it.
 
-## Proposed regression strategy
+## Reviewed evox1 capture, 2026-11-30
 
-1. **Capture two baselines per app.** Compare the created container and an
-   actual app child after startup. Collect normalized inspect data,
-   effective mount information, namespace modes, UID/GID and groups,
-   limits, device access, and environment names. Test socket usability
-   and lookup results without persisting environment values or secrets.
-   Use the same app release and host session for both runs when possible.
-2. **Review differences against the use cases.** Record an owner decision
-   for each difference as preserve, change deliberately, or pending.
-   A launcher default is not evidence of intent. Make new differences
-   visible in review and require evidence before acceptance. Keep the
-   legacy launcher available until the required probes pass.
-3. **Automate behavior where users feel it.** Use a disposable app-child
-   probe for glyph coverage and a rendered Traditional Chinese sample,
-   SSH agent signing with a test key, desktop bus and tray assets,
-   URL scheme registration and delivery, PipeWire, keyring, working directory, and device
-   access. Use fixture workspaces to exercise plugins across the mount
-   and process boundaries. Keep authenticated sign-in, extension
-   approval, and Remote Control pairing as explicit user-run checks.
-4. **Run the probes on clean profiles and upgrades.** A clean profile
-   catches dependencies on state previously created by Distrobox.
-   An upgrade catches missing launcher and URL scheme associations. Run the
-   baseline diff and probes again after launcher, image base, Podman or
-   desktop session changes. Record the app and runtime versions with
-   the results.
+Two independent captures from the graphical user manager were byte-identical.
+The saved observation covers three running direct apps, two running legacy
+containers with no matching Electron main process, and the stopped legacy
+Claude container. Direct Antigravity was version 2.36.0 and its legacy
+counterpart was 2.35.2. ChatGPT and Claude each had the same app release on
+both backends. Full versions and image IDs are in the [snapshot](desktop-runtime-baselines/evox1.json).
+
+| Direct capability | Antigravity | ChatGPT | Claude |
+| --- | --- | --- | --- |
+| Return symbols, Traditional Chinese and Bopomofo (three samples) | Failed all three | Passed all three | Passed all three |
+| Timezone offsets match host | Failed | Failed | Failed |
+| SSH agent, session bus, Wayland socket, private temporary storage, GPU and TPM access (six checks) | Passed all six | Passed all six | Passed all six |
+
+The running containers predated the launcher font change. The test host had
+`/usr/share/fonts` available as the system font source. With and without
+that mount, disposable copies of the same Antigravity image reproduced the
+pass and fail respectively for every font sample. The live timezone probes
+reported UTC where the host reported UTC+8 at both sampled dates. The
+exec character map was ASCII in all three direct containers and both running
+legacy containers. The host character map was UTF-8.
+
+The collector identified all three direct Electron main processes. Their
+`/proc/PID/environ` files contained no recognizable assignments. The snapshot
+therefore marks their environment as unobserved. Configured environment names
+and exec environment names remain available independently.
+
+## Running the compatibility checks
+
+Run the audit on the desktop host after changing a launcher, image, Podman,
+Distrobox or the desktop session. From the repository root on evox1, use the
+graphical user's systemd manager so an SSH shell and a local terminal supply
+the same host reference environment.
+
+```bash
+lib="$PWD/silverblue/lib"
+current=$(mktemp)
+systemd-run --user --quiet --wait --pipe /usr/bin/python3 \
+    "$lib/desktop-runtime-audit" capture --output "$current"
+"$lib/desktop-runtime-audit" compare "$current"
+"$lib/desktop-runtime-audit" check "$lib/desktop-runtime-baselines/evox1.json" "$current"
+```
+
+`compare` prints the Distrobox-to-direct differences from one capture.
+`check` compares each backend to its own saved observations and evaluates
+every direct capability even if the baseline already exhibited a failure.
+Exit 0 means all required checks passed with no observation drift. Exit 1
+means a capability failed, 2 means the audit could not run or read its
+inputs, 3 means observations changed, and 4 means coverage was incomplete.
+The report lists all categories when several apply.
+
+The JSON records container creation settings, entrypoint and Electron process
+observations where available, and a separate desktop-UID `podman exec` probe.
+The latter exercises the configured container environment. Distrobox normally
+adds session settings during `distrobox enter`; an exec result alone cannot
+establish what a legacy GUI received. A stopped legacy container contributes
+its creation settings. Keep the previous running evidence in Git when a
+legacy container is retired. Container image IDs and available versions give
+the context for comparing different releases.
+
+The behavioral checks render sample glyphs through Pango/Cairo, query the SSH
+agent for identities, contact the advertised Wayland socket, call the desktop
+session bus, verify the direct app's private sticky `/tmp`, and compare winter
+and summer timezone offsets with the host. GPU and TPM checks open the device
+nodes the desktop user can open on the host. These checks cover access, while
+the graphics, compute and pairing exercises above cover end-to-end behavior.
+Sign-in, tray actions, actual Electron text rendering, input methods and plugin
+handoff still need app-level evidence. Theme and icon selection, proxy and
+trust-store behavior, generic host file opening and clean-profile upgrades
+also remain outside these probes.
+
+Run the two offline test suites with system Python. For a live positive and
+negative font control, the third command creates and removes two temporary
+Antigravity containers from the running app's image. Each gets its own
+empty font cache. The control returns 77 if the host has no font directories or if the image
+or other available fonts independently cover all the samples.
+
+```bash
+/usr/bin/python3 "$lib/test-desktop-runtime-probe.py"
+/usr/bin/python3 "$lib/test-desktop-runtime-audit.py"
+systemd-run --user --quiet --wait --pipe "$lib/test-desktop-runtime-font-mounts"
+```
+
+Review a fresh capture and its differences before replacing the committed
+baseline. Record the rationale for a deliberate change in the inventory above.
+Keep unresolved differences marked as such. If a new capability matters to an
+app or plugin, add a probe for its observable effect and exercise its failure
+case before marking that surface verified.

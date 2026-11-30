@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Live qualification on a desktop host with the Antigravity image in use.
+set -euo pipefail
+lib=$(cd -- "$(dirname -- "$0")" && pwd)
+source "$lib/podman-desktop-runtime.sh"
+desktop_podman_options
+image=$(podman container inspect --format '{{.Image}}' antigravity-desktop-gui)
+work=$(mktemp -d)
+container=
+cleanup() {
+    if [[ -n "$container" ]]; then podman rm -f "$container" >/dev/null; fi
+    rm -f -- "$work/with.json" "$work/without.json"
+    rmdir -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for variant in with without; do
+    options=()
+    set -- "${desktop_options[@]}"
+    while (($#)); do
+        if [[ $variant == without && $1 == --volume ]]; then
+            case $2 in
+                /usr/share/fonts:/usr/local/share/fonts/host-system:ro|/usr/local/share/fonts:/usr/local/share/fonts/host-local:ro)
+                    shift 2
+                    continue
+                    ;;
+            esac
+        fi
+        options+=("$1")
+        shift
+    done
+    # Give each candidate an empty font cache at the normal app cache location.
+    cache=$(realpath "$HOME")/.local/share/antigravity-gui-container-cache
+    container=$(podman run -d --rm "${options[@]}" --tmpfs "$cache:rw,mode=1777" \
+        --entrypoint /usr/bin/sleep "$image" 600)
+    "$lib/desktop-runtime-audit" capture --app antigravity --direct-container "$container" \
+        --output "$work/$variant.json"
+    podman rm -f "$container" >/dev/null
+    container=
+done
+
+/usr/bin/python3 - "$work" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+work = Path(sys.argv[1])
+def direct(variant):
+    return json.loads((work / f"{variant}.json").read_text())["apps"]["antigravity"]["direct"]
+
+with_fonts, without_fonts = direct("with"), direct("without")
+def host_font_mounts(side):
+    mounts = side["observations"]["configured"]["mounts"]
+    return sorted(m for m in mounts if m.startswith("/usr/local/share/fonts/host-"))
+
+mounted = host_font_mounts(with_fonts)
+expected = sorted(f"/usr/local/share/fonts/host-{label} <- {path} (bind ro)"
+                  for path, label in (("/usr/share/fonts", "system"), ("/usr/local/share/fonts", "local"))
+                  if Path(path).is_dir())
+if not expected:
+    print("No host font directories available for the control")
+    sys.exit(77)
+if mounted != expected or host_font_mounts(without_fonts):
+    sys.exit(f"Expected {expected} only in the positive control. Observed {mounted} with fonts "
+             f"and {host_font_mounts(without_fonts)} without fonts")
+print("Mounts removed in the negative control:", *mounted, sep="\n  ")
+lost = []
+for name in ("font_return", "font_bopomofo", "font_cjk"):
+    positive = with_fonts["checks"][name]["status"]
+    negative = without_fonts["checks"][name]["status"]
+    print(f"{name}: {positive} -> {negative}")
+    if positive != "pass" or negative == "unobserved":
+        sys.exit("Font qualification failed or rendering could not be observed")
+    if negative == "fail":
+        lost.append(name)
+if not lost:
+    print("Image or other available fonts cover all samples without the host mounts")
+    sys.exit(77)
+PY

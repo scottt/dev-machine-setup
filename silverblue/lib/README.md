@@ -8,6 +8,8 @@
 - **`distrobox-app-serve`** — SSH forced command that lets other machines copy
   the images from this one (below).
 
+The [desktop runtime compatibility inventory](desktop-runtime-compatibility.md#running-the-compatibility-checks) describes how to compare Distrobox and direct Podman and run the desktop-user capability tests.
+
 ## Build and deploy separately
 
 Both installers support the same two phases:

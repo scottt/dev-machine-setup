@@ -1,0 +1,944 @@
+{
+  "apps": {
+    "antigravity": {
+      "direct": {
+        "app_version": "2.36.0-5596661662220288",
+        "checks": {
+          "font_bopomofo": {
+            "detail": "4 unknown glyph(s) in sample",
+            "status": "fail"
+          },
+          "font_cjk": {
+            "detail": "5 unknown glyph(s) in sample",
+            "status": "fail"
+          },
+          "font_return": {
+            "detail": "3 unknown glyph(s) in sample",
+            "status": "fail"
+          },
+          "gpu": {
+            "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "private_tmp": {
+            "detail": "separate root-owned sticky /tmp mount",
+            "status": "pass"
+          },
+          "session_bus": {
+            "detail": "session bus answered GetId",
+            "status": "pass"
+          },
+          "ssh_agent": {
+            "detail": "agent answered identity query",
+            "status": "pass"
+          },
+          "timezone": {
+            "detail": "offset differs from host at a fixed instant",
+            "status": "fail"
+          },
+          "tpm": {
+            "detail": "opened TPM resource manager read/write",
+            "status": "pass"
+          },
+          "wayland": {
+            "detail": "connected to advertised Wayland socket",
+            "status": "pass"
+          }
+        },
+        "image_id": "9295f4161e765a1510bf80119cc509c291f39a5f658e892502d2f240bae41127",
+        "observations": {
+          "app_process": {
+            "cwd": "$HOME",
+            "env_unobserved": "procfs exposes no recognizable environment assignments",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "state": "observed",
+            "uid_matches_host": true
+          },
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": 2048,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [
+              "/tmp"
+            ],
+            "uts_namespace": "private",
+            "working_directory": "$HOME"
+          },
+          "desktop_user_exec": {
+            "cwd_is_home": true,
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "gid": 1000,
+            "groups": [
+              1000,
+              65534,
+              65534,
+              65534
+            ],
+            "locale_charmap": "ASCII",
+            "login_shell": "/bin/sh",
+            "mountpoints": {
+              "/dev": true,
+              "/dev/shm": true,
+              "/etc/localtime": false,
+              "/run/dbus/system_bus_socket": true,
+              "/run/host": false,
+              "/tmp": true,
+              "/tmp/.X11-unix": true,
+              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts/host-local": false,
+              "/usr/local/share/fonts/host-system": false,
+              "/usr/local/share/icons": false,
+              "/usr/local/share/themes": false,
+              "/usr/share/fonts": false,
+              "/usr/share/icons": false,
+              "/usr/share/themes": false
+            },
+            "nofile": [
+              524288,
+              524288
+            ],
+            "nproc": [
+              250535,
+              250535
+            ],
+            "timezone_offsets": [
+              0,
+              0
+            ],
+            "tmp_mode": "0o1777",
+            "tmp_uid": 0,
+            "tools": {
+              "flatpak-spawn": true,
+              "git": true,
+              "ssh": true,
+              "xdg-open": true
+            },
+            "uid": 1000,
+            "user": "scottt"
+          },
+          "entrypoint_process": {
+            "cwd": "$HOME",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "uid_matches_host": true
+          }
+        },
+        "state": "running"
+      },
+      "legacy": {
+        "app_version": "2.35.2-4585983447007232",
+        "checks": {
+          "font_bopomofo": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_cjk": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_return": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "gpu": {
+            "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "private_tmp": {
+            "detail": "private root-owned mode 1777 /tmp mount required",
+            "status": "fail"
+          },
+          "session_bus": {
+            "detail": "no session bus advertised",
+            "status": "unobserved"
+          },
+          "ssh_agent": {
+            "detail": "SSH_AUTH_SOCK unset",
+            "status": "fail"
+          },
+          "timezone": {
+            "detail": "offsets match host at both fixed instants",
+            "status": "pass"
+          },
+          "tpm": {
+            "detail": "opened TPM resource manager read/write",
+            "status": "pass"
+          },
+          "wayland": {
+            "detail": "no Wayland display advertised",
+            "status": "unobserved"
+          }
+        },
+        "image_id": "ebb3cac32608b093a4d7b6c8ec23630ed66bc8ff7b205704f68da51a6f2fdffa",
+        "observations": {
+          "app_process": {
+            "state": "no_matching_process"
+          },
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/etc/hostname <- /etc/hostname (bind ro)": 1,
+              "/etc/hosts <- /etc/hosts (bind ro)": 1,
+              "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
+              "/tmp <- /tmp (bind rw)": 1,
+              "<other> <- $HOME/<child> (bind ro)": 3,
+              "<other> <- / (bind rw)": 1,
+              "<other> <- <other> (bind ro)": 1,
+              "<other> <- <other> (bind rw)": 2,
+              "<other> <- volume (volume rw)": 3
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": -1,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [],
+            "uts_namespace": "private",
+            "working_directory": "/"
+          },
+          "desktop_user_exec": {
+            "cwd_is_home": false,
+            "env_present": [],
+            "gid": 1000,
+            "groups": [
+              1000,
+              65534,
+              65534,
+              65534
+            ],
+            "locale_charmap": "ASCII",
+            "login_shell": "/usr/bin/bash",
+            "mountpoints": {
+              "/dev": true,
+              "/dev/shm": true,
+              "/etc/localtime": true,
+              "/run/dbus/system_bus_socket": false,
+              "/run/host": true,
+              "/tmp": true,
+              "/tmp/.X11-unix": false,
+              "/usr/local/share/fonts": true,
+              "/usr/local/share/fonts/host-local": false,
+              "/usr/local/share/fonts/host-system": false,
+              "/usr/local/share/icons": true,
+              "/usr/local/share/themes": true,
+              "/usr/share/fonts": false,
+              "/usr/share/icons": false,
+              "/usr/share/themes": false
+            },
+            "nofile": [
+              524288,
+              524288
+            ],
+            "nproc": [
+              250535,
+              250535
+            ],
+            "timezone_offsets": [
+              28800,
+              28800
+            ],
+            "tmp_mode": "0o1777",
+            "tmp_uid": 65534,
+            "tools": {
+              "flatpak-spawn": true,
+              "git": true,
+              "ssh": true,
+              "xdg-open": true
+            },
+            "uid": 1000,
+            "user": "scottt"
+          },
+          "entrypoint_process": {
+            "cwd": "/",
+            "gid_matches_host": false,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "uid_matches_host": false
+          }
+        },
+        "state": "running"
+      }
+    },
+    "chatgpt": {
+      "direct": {
+        "app_version": "26.1120.50957-1",
+        "checks": {
+          "font_bopomofo": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_cjk": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_return": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "gpu": {
+            "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "private_tmp": {
+            "detail": "separate root-owned sticky /tmp mount",
+            "status": "pass"
+          },
+          "session_bus": {
+            "detail": "session bus answered GetId",
+            "status": "pass"
+          },
+          "ssh_agent": {
+            "detail": "agent answered identity query",
+            "status": "pass"
+          },
+          "timezone": {
+            "detail": "offset differs from host at a fixed instant",
+            "status": "fail"
+          },
+          "tpm": {
+            "detail": "opened TPM resource manager read/write",
+            "status": "pass"
+          },
+          "wayland": {
+            "detail": "connected to advertised Wayland socket",
+            "status": "pass"
+          }
+        },
+        "image_id": "629ba039a7cf907c820d69935e9d92fc4210531644a6dbdd6583546105483dba",
+        "observations": {
+          "app_process": {
+            "cwd": "$HOME",
+            "env_unobserved": "procfs exposes no recognizable environment assignments",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "state": "observed",
+            "uid_matches_host": true
+          },
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
+              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": 2048,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [
+              "/tmp"
+            ],
+            "uts_namespace": "private",
+            "working_directory": "$HOME"
+          },
+          "desktop_user_exec": {
+            "cwd_is_home": true,
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "gid": 1000,
+            "groups": [
+              1000,
+              65534,
+              65534,
+              65534
+            ],
+            "locale_charmap": "ASCII",
+            "login_shell": "/bin/sh",
+            "mountpoints": {
+              "/dev": true,
+              "/dev/shm": true,
+              "/etc/localtime": false,
+              "/run/dbus/system_bus_socket": true,
+              "/run/host": false,
+              "/tmp": true,
+              "/tmp/.X11-unix": true,
+              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts/host-local": false,
+              "/usr/local/share/fonts/host-system": false,
+              "/usr/local/share/icons": false,
+              "/usr/local/share/themes": false,
+              "/usr/share/fonts": false,
+              "/usr/share/icons": false,
+              "/usr/share/themes": false
+            },
+            "nofile": [
+              524288,
+              524288
+            ],
+            "nproc": [
+              250535,
+              250535
+            ],
+            "timezone_offsets": [
+              0,
+              0
+            ],
+            "tmp_mode": "0o1777",
+            "tmp_uid": 0,
+            "tools": {
+              "flatpak-spawn": true,
+              "git": true,
+              "ssh": true,
+              "xdg-open": true
+            },
+            "uid": 1000,
+            "user": "scottt"
+          },
+          "entrypoint_process": {
+            "cwd": "$HOME",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "uid_matches_host": true
+          }
+        },
+        "state": "running"
+      },
+      "legacy": {
+        "app_version": "26.1120.50957-1",
+        "checks": {
+          "font_bopomofo": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_cjk": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_return": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "gpu": {
+            "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "private_tmp": {
+            "detail": "private root-owned mode 1777 /tmp mount required",
+            "status": "fail"
+          },
+          "session_bus": {
+            "detail": "no session bus advertised",
+            "status": "unobserved"
+          },
+          "ssh_agent": {
+            "detail": "SSH_AUTH_SOCK unset",
+            "status": "fail"
+          },
+          "timezone": {
+            "detail": "offsets match host at both fixed instants",
+            "status": "pass"
+          },
+          "tpm": {
+            "detail": "opened TPM resource manager read/write",
+            "status": "pass"
+          },
+          "wayland": {
+            "detail": "no Wayland display advertised",
+            "status": "unobserved"
+          }
+        },
+        "image_id": "38ab6c8e587ee614744a95b1ff202dfd6072ea99b46241664bec4ba337c023bf",
+        "observations": {
+          "app_process": {
+            "state": "no_matching_process"
+          },
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/etc/hostname <- /etc/hostname (bind ro)": 1,
+              "/etc/hosts <- /etc/hosts (bind ro)": 1,
+              "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
+              "/tmp <- /tmp (bind rw)": 1,
+              "<other> <- $HOME/<child> (bind ro)": 3,
+              "<other> <- / (bind rw)": 1,
+              "<other> <- <other> (bind ro)": 1,
+              "<other> <- <other> (bind rw)": 2,
+              "<other> <- volume (volume rw)": 3
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": -1,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [],
+            "uts_namespace": "private",
+            "working_directory": "/"
+          },
+          "desktop_user_exec": {
+            "cwd_is_home": false,
+            "env_present": [],
+            "gid": 1000,
+            "groups": [
+              1000,
+              65534,
+              65534,
+              65534
+            ],
+            "locale_charmap": "ASCII",
+            "login_shell": "/usr/bin/bash",
+            "mountpoints": {
+              "/dev": true,
+              "/dev/shm": true,
+              "/etc/localtime": true,
+              "/run/dbus/system_bus_socket": false,
+              "/run/host": true,
+              "/tmp": true,
+              "/tmp/.X11-unix": false,
+              "/usr/local/share/fonts": true,
+              "/usr/local/share/fonts/host-local": false,
+              "/usr/local/share/fonts/host-system": false,
+              "/usr/local/share/icons": true,
+              "/usr/local/share/themes": true,
+              "/usr/share/fonts": false,
+              "/usr/share/icons": false,
+              "/usr/share/themes": false
+            },
+            "nofile": [
+              524288,
+              524288
+            ],
+            "nproc": [
+              250535,
+              250535
+            ],
+            "timezone_offsets": [
+              28800,
+              28800
+            ],
+            "tmp_mode": "0o1777",
+            "tmp_uid": 65534,
+            "tools": {
+              "flatpak-spawn": true,
+              "git": true,
+              "ssh": true,
+              "xdg-open": true
+            },
+            "uid": 1000,
+            "user": "scottt"
+          },
+          "entrypoint_process": {
+            "cwd": "/",
+            "gid_matches_host": false,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "uid_matches_host": false
+          }
+        },
+        "state": "running"
+      }
+    },
+    "claude": {
+      "direct": {
+        "app_version": "6.28899.6",
+        "checks": {
+          "font_bopomofo": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_cjk": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "font_return": {
+            "detail": "sample rendered with zero unknown glyphs",
+            "status": "pass"
+          },
+          "gpu": {
+            "detail": "opened host-accessible GPU nodes read/write",
+            "status": "pass"
+          },
+          "private_tmp": {
+            "detail": "separate root-owned sticky /tmp mount",
+            "status": "pass"
+          },
+          "session_bus": {
+            "detail": "session bus answered GetId",
+            "status": "pass"
+          },
+          "ssh_agent": {
+            "detail": "agent answered identity query",
+            "status": "pass"
+          },
+          "timezone": {
+            "detail": "offset differs from host at a fixed instant",
+            "status": "fail"
+          },
+          "tpm": {
+            "detail": "opened TPM resource manager read/write",
+            "status": "pass"
+          },
+          "wayland": {
+            "detail": "connected to advertised Wayland socket",
+            "status": "pass"
+          }
+        },
+        "image_id": "427006c7f1421bb037e4b1b805e0f0a44602a3b2c05f2f40367cce997895b0eb",
+        "observations": {
+          "app_process": {
+            "cwd": "$HOME",
+            "env_unobserved": "procfs exposes no recognizable environment assignments",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "state": "observed",
+            "uid_matches_host": true
+          },
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/run/dbus/system_bus_socket <- /run/dbus/system_bus_socket (bind ro)": 1,
+              "/tmp/.X11-unix <- /tmp/.X11-unix (bind ro)": 1,
+              "/usr/local/bin/xdg-open <- $HOME/<child> (bind ro)": 1
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": 2048,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [
+              "/tmp"
+            ],
+            "uts_namespace": "private",
+            "working_directory": "$HOME"
+          },
+          "desktop_user_exec": {
+            "cwd_is_home": true,
+            "env_present": [
+              "DBUS_SESSION_BUS_ADDRESS",
+              "DISPLAY",
+              "SSH_AUTH_SOCK",
+              "WAYLAND_DISPLAY",
+              "XAUTHORITY",
+              "XDG_CURRENT_DESKTOP",
+              "XDG_RUNTIME_DIR",
+              "XDG_SESSION_TYPE"
+            ],
+            "gid": 1000,
+            "groups": [
+              1000,
+              65534,
+              65534,
+              65534
+            ],
+            "locale_charmap": "ASCII",
+            "login_shell": "/bin/bash",
+            "mountpoints": {
+              "/dev": true,
+              "/dev/shm": true,
+              "/etc/localtime": false,
+              "/run/dbus/system_bus_socket": true,
+              "/run/host": false,
+              "/tmp": true,
+              "/tmp/.X11-unix": true,
+              "/usr/local/share/fonts": false,
+              "/usr/local/share/fonts/host-local": false,
+              "/usr/local/share/fonts/host-system": false,
+              "/usr/local/share/icons": false,
+              "/usr/local/share/themes": false,
+              "/usr/share/fonts": false,
+              "/usr/share/icons": false,
+              "/usr/share/themes": false
+            },
+            "nofile": [
+              524288,
+              524288
+            ],
+            "nproc": [
+              250535,
+              250535
+            ],
+            "timezone_offsets": [
+              0,
+              0
+            ],
+            "tmp_mode": "0o1777",
+            "tmp_uid": 0,
+            "tools": {
+              "flatpak-spawn": true,
+              "git": false,
+              "ssh": true,
+              "xdg-open": true
+            },
+            "uid": 1000,
+            "user": "ubuntu"
+          },
+          "entrypoint_process": {
+            "cwd": "$HOME",
+            "gid_matches_host": true,
+            "groups_match_host": true,
+            "ns/cgroup": false,
+            "ns/ipc": true,
+            "ns/net": true,
+            "ns/pid": true,
+            "ns/uts": false,
+            "uid_matches_host": true
+          }
+        },
+        "state": "running"
+      },
+      "legacy": {
+        "app_version": "6.28899.6",
+        "image_id": "86bd3e073cef1a6555f14ec80befe9a1912e3a49d4c3ab4b419c3069985fdec7",
+        "observations": {
+          "configured": {
+            "cgroup_namespace": "private",
+            "env_present": [],
+            "hostname_matches_host": true,
+            "ipc_namespace": "host",
+            "mounts": {
+              "$HOME <- $HOME (bind rw)": 1,
+              "$XDG_RUNTIME_DIR <- $XDG_RUNTIME_DIR (bind rw)": 1,
+              "/dev <- /dev (bind rw)": 1,
+              "/etc/hostname <- /etc/hostname (bind ro)": 1,
+              "/etc/hosts <- /etc/hosts (bind ro)": 1,
+              "/etc/resolv.conf <- /etc/resolv.conf (bind ro)": 1,
+              "/tmp <- /tmp (bind rw)": 1,
+              "<other> <- / (bind rw)": 1,
+              "<other> <- <other> (bind ro)": 4,
+              "<other> <- <other> (bind rw)": 2,
+              "<other> <- volume (volume rw)": 3
+            },
+            "network_mode": "host",
+            "pid_namespace": "host",
+            "pids_limit": -1,
+            "privileged": true,
+            "readonly_root": false,
+            "tmpfs": [],
+            "uts_namespace": "private",
+            "working_directory": "/"
+          }
+        },
+        "state": "exited"
+      }
+    }
+  },
+  "host": {
+    "checks": {
+      "font_bopomofo": {
+        "detail": "sample rendered with zero unknown glyphs",
+        "status": "pass"
+      },
+      "font_cjk": {
+        "detail": "sample rendered with zero unknown glyphs",
+        "status": "pass"
+      },
+      "font_return": {
+        "detail": "sample rendered with zero unknown glyphs",
+        "status": "pass"
+      },
+      "gpu": {
+        "detail": "host resource reference not supplied",
+        "status": "unobserved"
+      },
+      "private_tmp": {
+        "detail": "host resource reference not supplied",
+        "status": "unobserved"
+      },
+      "session_bus": {
+        "detail": "session bus answered GetId",
+        "status": "pass"
+      },
+      "ssh_agent": {
+        "detail": "agent answered identity query",
+        "status": "pass"
+      },
+      "timezone": {
+        "detail": "host offset reference not supplied",
+        "status": "unobserved"
+      },
+      "tpm": {
+        "detail": "host resource reference not supplied",
+        "status": "unobserved"
+      },
+      "wayland": {
+        "detail": "connected to advertised Wayland socket",
+        "status": "pass"
+      }
+    },
+    "observations": {
+      "cwd_is_home": true,
+      "env_present": [
+        "DBUS_SESSION_BUS_ADDRESS",
+        "DISPLAY",
+        "LANG",
+        "QT_IM_MODULE",
+        "SSH_AUTH_SOCK",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_DATA_DIRS",
+        "XDG_RUNTIME_DIR",
+        "XDG_SESSION_TYPE",
+        "XMODIFIERS"
+      ],
+      "gid": 1000,
+      "groups": [
+        10,
+        1000,
+        1002,
+        1003
+      ],
+      "locale_charmap": "UTF-8",
+      "login_shell": "/bin/bash",
+      "mountpoints": {
+        "/dev": true,
+        "/dev/shm": true,
+        "/etc/localtime": false,
+        "/run/dbus/system_bus_socket": false,
+        "/run/host": false,
+        "/tmp": true,
+        "/tmp/.X11-unix": false,
+        "/usr/local/share/fonts": false,
+        "/usr/local/share/fonts/host-local": false,
+        "/usr/local/share/fonts/host-system": false,
+        "/usr/local/share/icons": false,
+        "/usr/local/share/themes": false,
+        "/usr/share/fonts": false,
+        "/usr/share/icons": false,
+        "/usr/share/themes": false
+      },
+      "nofile": [
+        1024,
+        524288
+      ],
+      "nproc": [
+        250535,
+        250535
+      ],
+      "timezone_offsets": [
+        28800,
+        28800
+      ],
+      "tmp_mode": "0o1777",
+      "tmp_uid": 0,
+      "tools": {
+        "flatpak-spawn": false,
+        "git": true,
+        "ssh": true,
+        "xdg-open": true
+      },
+      "uid": 1000,
+      "user": "scottt"
+    }
+  },
+  "schema": 1,
+  "versions": {
+    "distrobox": "distrobox: 1.8.2.5",
+    "podman": "podman version 6.2.0"
+  }
+}
