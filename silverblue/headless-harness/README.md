@@ -131,11 +131,28 @@ available until the old process has exited and the new pairing check passes.
 
 ## Claude background sessions and systemd
 
-On tt0, keep Claude's on-demand supervisor. Selecting a release prepares
-the executable for new invocations. An existing supervisor can still receive
-new jobs. To move those jobs to a new release, drain the old supervisor and
-verify the next supervisor's executable. Keep the old release while it owns
-live workers.
+On tt0, `claude-headless.service` runs `claude daemon run` as the login
+user. After activating the packaged Claude CLI, install and start the unit:
+
+```bash
+./install-claude-service
+systemctl --user status claude-headless.service
+~/.local/bin/claude daemon status
+```
+
+The installer checks that Claude reports the unit's MainPID and a reachable
+control socket. It can be rerun while the unit is serving jobs. If an
+on-demand supervisor already owns the profile, drain its jobs before stopping
+it and rerunning the installer. User lingering is enabled on tt0, so the
+enabled unit starts at boot and stays available after logout.
+
+Start jobs with `claude --bg` as usual. Remote Control is enabled per session,
+for example with `claude --bg --remote-control "tt0 project"`. Desktop-managed
+SSH sessions use Desktop's own helper. The update timer stages candidates.
+To upgrade the service, drain active jobs, activate the new CLI release and
+run `systemctl --user restart claude-headless.service`. Every service start,
+including crash recovery, uses the CLI release selected at that time. Retain
+older releases while their workers are alive.
 
 On 2026-11-30, the following test ran against the staged Claude Code 2.1.332
 on tt0. Each case ran `claude daemon run` in a fresh systemd user unit with
@@ -158,8 +175,8 @@ To repeat with a staged binary on a Linux host running a systemd user manager:
 
 The test checks the replacement supervisor PID, original worker PIDs and
 start times, roster session IDs, the shell completion marker and the agent's
-persisted assistant response. If you install a permanent user service and
-need live jobs to survive supervisor restarts, use `KillMode=process`.
+persisted assistant response. The installed unit uses `KillMode=process`
+and `Restart=on-failure` for same-version supervisor recovery.
 A deliberate service stop can also leave workers running. Drain or explicitly
 stop those jobs for a complete shutdown. Re-run the test for new releases.
 These results cover same-version supervisor replacement on a running host.

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+unit=claude-headless.service
+cli="$HOME/.local/bin/claude"
+root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/claude"
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+die() { echo "$*" >&2; exit 1; }
+read_status() {
+    status=$("$cli" daemon status) || [[ ${status%%$'\n'*} == 'not running' ]] ||
+        die "Cannot determine Claude daemon status: $status"
+    daemon_pid=$(awk '/^pid:/ { print $2; exit }' <<< "$status")
+}
+
+[[ -x $root/current/bin/claude && $cli -ef $root/launch ]] ||
+    die 'Activate the staged Claude CLI with harness-release first.'
+
+# A CLI-owned supervisor can already hold the default profile's control socket.
+# Leave its workers and lifecycle alone until the operator has drained it.
+read_status
+if [[ -n $daemon_pid ]]; then
+    main_pid=$(systemctl --user show -P MainPID "$unit" 2>/dev/null || true)
+    [[ $daemon_pid == "$main_pid" ]] ||
+        die "Claude supervisor PID $daemon_pid is already running outside $unit. Drain its jobs, stop it with 'claude daemon stop --any', then rerun."
+fi
+
+mkdir -p -- "$units"
+install -m644 "$unit" "$units/$unit"
+systemctl --user daemon-reload
+systemctl --user start "$unit"
+
+# Type=exec reports startup before Claude publishes the control socket.
+for ((attempt=0; attempt<50; attempt++)); do
+    read_status
+    main_pid=$(systemctl --user show -P MainPID "$unit")
+    if [[ $main_pid -gt 0 && $daemon_pid == "$main_pid" && $status == *'control.sock: reachable'* ]]; then
+        systemctl --user enable "$unit"
+        printf '%s is serving Claude CLI clients as PID %s\n' "$unit" "$main_pid"
+        exit 0
+    fi
+    systemctl --user is-active --quiet "$unit" || break
+    sleep 0.2
+done
+die "Claude did not report the service MainPID and a reachable socket. Inspect journalctl --user -u $unit."

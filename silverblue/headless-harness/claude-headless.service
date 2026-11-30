@@ -1,0 +1,14 @@
+[Unit]
+Description=Headless Claude Code background session supervisor
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/claude daemon run
+WorkingDirectory=%h
+Environment="PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin"
+Restart=on-failure
+RestartSec=2s
+KillMode=process
+
+[Install]
+WantedBy=default.target
