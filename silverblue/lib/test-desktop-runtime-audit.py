@@ -75,6 +75,21 @@ class Capture(unittest.TestCase):
             self.assertNotIn(private, json.dumps(data))
         self.assertEqual(data["observations"]["configured"]["env_present"], ["LANG"])
 
+    def test_overwritten_app_environment_is_unobserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proc = root / "123"
+            proc.mkdir()
+            env = proc / "environ"
+            for contents in (b"", b"\0" * 80, b"Electron Main\0"):
+                env.write_bytes(contents)
+                observed = audit.process_observations(123, ["DISPLAY"], root)
+                self.assertIn("env_unobserved", observed)
+                self.assertNotIn("env_present", observed)
+            for contents, expected in ((b"A=B\0", []), (b"DISPLAY=:0\0", ["DISPLAY"])):
+                env.write_bytes(contents)
+                self.assertEqual(audit.process_observations(123, ["DISPLAY"], root)["env_present"], expected)
+
     def test_known_mount_source_drift_is_visible(self):
         info = inspection("running")
         old = audit.configured(info, [])

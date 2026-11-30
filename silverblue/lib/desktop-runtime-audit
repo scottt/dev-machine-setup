@@ -71,8 +71,8 @@ def configured(info, env_names):
     }
 
 
-def process_observations(pid, env_names=()):
-    proc = Path("/proc") / str(pid)
+def process_observations(pid, env_names=(), procfs=Path("/proc")):
+    proc = procfs / str(pid)
     data = {}
     try:
         fields = dict(line.split(":", 1) for line in (proc / "status").read_text().splitlines())
@@ -90,8 +90,13 @@ def process_observations(pid, env_names=()):
             data[key] = type(exc).__name__
     if env_names:
         try:
-            keys = {entry.partition(b"=")[0] for entry in (proc / "environ").read_bytes().split(b"\0")}
-            data["env_present"] = sorted(name for name in env_names if name.encode() in keys)
+            entries = (proc / "environ").read_bytes().split(b"\0")
+            keys = {item.partition(b"=")[0] for item in entries if re.match(rb"^[a-zA-Z_][a-zA-Z_0-9]*=", item)}
+            if keys:
+                data["env_present"] = sorted(name for name in env_names if name.encode() in keys)
+            else:
+                # Electron can overwrite this region when setting its process title.
+                data["env_unobserved"] = "procfs exposes no recognizable environment assignments"
         except (FileNotFoundError, PermissionError) as exc:
             data["env_unobserved"] = type(exc).__name__
     return data
