@@ -45,10 +45,16 @@ Claude supplied configured observations. [Reviewed live baseline](desktop-runtim
 
 After the machine-ID change, Claude reported a logged-in, authenticated
 session. Antigravity restored its SSH connection to tt0 and ChatGPT resumed
-its tt0 SSH app-server session. ChatGPT rediscovered one paired Remote
-Control host. Auto-connect was disabled, and that separate route initially
-reported disconnected with no error. The same runtime launcher also resolved
+its tt0 SSH app-server session. The same runtime launcher also resolved
 tt0's own machine ID in a disposable test there.
+
+ChatGPT rediscovered its one paired Remote Control host at startup with
+auto-connect off. On November 30 the desktop user opened an existing
+**tt0R** conversation on evox1. The same paired route entered
+`connecting` at 11:18:31 Taipei time, reported `connected` with no error
+at 11:18:37, and logged a thread resume at 11:18:54. The user confirmed
+the conversation loaded. This verifies the existing pairing survived the
+switch to the host machine ID.
 
 ## Host proxy and public TLS trust
 

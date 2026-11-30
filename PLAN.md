@@ -6,7 +6,7 @@ fonts and Fontconfig indexes read-only, and writes cache misses privately.
 Image builds, rollout, rollback records, the comparison tool and the fourteen
 desktop-user capability checks are in place.
 
-## Remaining work
+## Completed work
 
 - [x] **Refresh the deployment baseline.** Capture twice through the graphical
   user manager. Compare against the committed pre-rollout snapshot and
@@ -34,7 +34,7 @@ desktop-user capability checks are in place.
   Electron-spawned shell in Antigravity. Claude candidate `29210fc0de29`
   includes both regional support and the Ubuntu SVG loader. The final
   live baseline records its activation and all three verified accounts.
-- [ ] **Exercise the remaining desktop integrations.** Verify an external
+- [x] **Exercise the remaining desktop integrations.** Verify an external
   workspace through a plugin or file picker, portal and host file opening,
   Traditional Chinese input through the desktop IME, and a clean-profile
   launch and upgrade. Compare proxy and certificate-trust behavior with
@@ -57,9 +57,10 @@ desktop-user capability checks are in place.
   desktop user. All three candidates also passed loopback proxy/bypass and
   negative/positive TLS controls. Activated the shared launcher and all three
   pins. The post-restart logs confirm Antigravity SSH to tt0, authenticated
-  Claude, and an active ChatGPT tt0 SSH session. ChatGPT rediscovered its
-  paired Remote Control host with auto-connect off; verification of a
-  connection through the existing pairing is pending.
+  Claude, and an active ChatGPT tt0 SSH session. When the desktop user
+  opened an existing tt0R conversation, ChatGPT connected through its
+  existing Remote Control pairing and logged a thread resume. The user
+  confirmed the conversation loaded.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the
@@ -72,11 +73,11 @@ desktop-user capability checks are in place.
   The x64 2.36.0 artifacts shared the same Electron main code. The existing
   URI handler covers the discovered Linux integration; no new association
   or action was proposed. See the inventory for artifact links and findings.
-- [ ] **Close out the inventory.** Commit changes in focused chunks. Run the
-  offline suites and the live comparison against the final reviewed baseline.
-  Record the disposition and evidence for each inventory row, any explicitly
-  accepted deferrals, and any manual acceptance result. A pending decision
-  or an unavailable test remains open until resolved or explicitly deferred.
+- [x] **Close out the inventory.** On 2026-11-30 all 52 offline tests
+  passed. A fresh capture from evox1's graphical user manager passed all
+  14 checks for each of the three apps and matched the reviewed baseline
+  with zero observation drift or incomplete checks. The inventory records
+  the final Remote Control reconnect and the hardware available for testing.
 
 ## Evidence and scope
 
