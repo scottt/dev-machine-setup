@@ -15,7 +15,7 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Rootless confinement, devices and groups | **Matched by request.** Both run rootless with privileged device visibility. Direct Podman seeds host supplementary groups explicitly. | All three live app PIDs had the host UID/GID and supplementary groups. Radeon Vulkan, AV1, OpenCL and TPM-backed ChatGPT pairing passed. Distrobox also has optional proprietary NVIDIA library integration. There is no direct equivalent configured, and NVIDIA was outside the Radeon test. |
 | Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, an explicit list of external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. Plugins and file pickers using external mounts need a workspaces or portal test for those paths. |
 | User name, shell and working directory | **Mixed.** Direct launch deliberately starts in the canonical home. Distrobox can translate an external caller CWD through `/run/host`. The image's passwd name and shell are incidental. | All three app processes started in the host home. The host and both live legacy containers resolve the UID as `scottt` with Bash. Direct Fedora apps resolve `scottt` with `/bin/sh`. Legacy Claude’s passwd file maps UID 1000 to `scottt` with `/usr/bin/bash`. Direct Claude’s Ubuntu image maps it to `ubuntu` with `/bin/bash`. Same UID and home are verified. Login-shell and app-spawned tool behavior still need an explicit parity decision. |
-| Fonts | **Regression addressed in the launcher.** Direct launch shares each existing host system or site font directory read-only alongside image fonts and keeps the per-app Fontconfig cache. | Live direct containers were created before the change and lacked the new mounts. A disposable Antigravity run rendered all three samples with the host system font mount. Removing that one mount from the same image caused all three to fail. A visual check of the actual permission prompt remains open. |
+| Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The checked-in baseline records the earlier running containers. Visual verification of the Antigravity permission prompt remains open. |
 | Themes, icons and cursors | **Unaccepted drift.** Distrobox maps host theme and icon directories. Direct launch has no equivalent mounts. | Confirmed in both running legacy containers and the direct mount checks. App tray assets work via the shared runtime directory. That only verifies each app's own tray icon. Host icon fallbacks, cursor themes, and custom GTK themes remain unverified. |
 | SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH. Git was absent from the standard binary directories in legacy Claude and from direct Claude’s exec PATH. Claude’s 6.28899.6 Debian package declares no Git dependency, and the image explicitly installs the recommended `openssh-client`. Track Git as an observation. The XDG search-path differences remain open. |
 | Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. The launchers have Wayland and IME support, but an actual input-method comparison is still open. Host proxy environment and trust-store equivalence were not tested. |
@@ -104,6 +104,28 @@ The collector identified all three direct Electron main processes. Their
 therefore marks their environment as unobserved. Configured environment names
 and exec environment names remain available independently.
 
+## System font qualification
+
+The first same-path Antigravity candidate exposed the right files, yet
+Fontconfig listed only 43 faces against 546 on the host. Its Fedora image
+index was keyed by the same directory path. Fontconfig accepted it against
+the Silverblue directory with an epoch modification time. Fedora stores that
+index in `/usr/lib/fontconfig/cache` and Ubuntu in `/var/cache/fontconfig`.
+Podman ordinarily copies underlying files into a tmpfs. The launcher uses
+`notmpcopyup` for both index locations, missing host font directories, and
+the per-app Fontconfig cache so the app scans the files actually mounted.
+
+On evox1, `/usr/share/fonts` existed and `/usr/local/share/fonts` was absent.
+Disposable Antigravity, ChatGPT and Claude containers each enumerated the same
+232 distinct system font files as the host and rendered Return symbols,
+Traditional Chinese and Bopomofo. Removing the font mounts from the same
+Antigravity image lost all three samples. The existing ChatGPT and Claude
+images still contained enough fonts to pass the negative control. Their
+build recipes now leave the additional CJK font packages to the host.
+
+Matching files establishes font availability. Family selection and appearance
+also depend on Fontconfig rules, language preferences and Electron rendering.
+
 ## Running the compatibility checks
 
 Run the audit on the desktop host after changing a launcher, image, Podman,
@@ -148,11 +170,12 @@ handoff still need app-level evidence. Theme and icon selection, proxy and
 trust-store behavior, generic host file opening and clean-profile upgrades
 also remain outside these probes.
 
-Run the two offline test suites with system Python. For a live positive and
-negative font control, the third command creates and removes two temporary
-Antigravity containers from the running app's image. Each gets its own
-empty font cache. The control returns 77 if the host has no font directories or if the image
-or other available fonts independently cover all the samples.
+Run the two offline test suites with system Python. The live font control
+accepts `antigravity` (default), `chatgpt`, or `claude`. It creates two
+disposable containers from that app’s running image, checks the positive
+candidate's system font file list against the host, and exercises all three
+glyph samples with and without the policy. Exit 77 means the negative control
+also covered all samples.
 
 ```bash
 /usr/bin/python3 "$lib/test-desktop-runtime-probe.py"

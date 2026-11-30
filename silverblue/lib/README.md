@@ -1,4 +1,36 @@
-# Shared Distrobox desktop-app tooling
+# Silverblue desktop app packaging
+
+We use OCI images for three reasons.
+
+1. Give each upstream binary an ABI-compatible userspace. For example, Claude's Debian package runs with Ubuntu libraries on Silverblue.
+2. Download apps and build images separately from deployment. A desktop can activate a tested image by immutable ID without rebuilding it or fetching the app again.
+3. Keep versioned images for rollback and potential side-by-side use. Today each app runs one active version.
+
+These are trusted desktop applications with access to the user's host session.
+Security isolation from that user is outside the purpose of this packaging.
+For desktop integration, the reference behavior is the app installed on the
+same host. See the [original migration goals](desktop-app-podman-migration-plan.md#goal).
+
+## Fonts
+
+The host supplies system fonts. Install shared fonts on the host. Bind
+`/usr/share/fonts` and `/usr/local/share/fonts` read-only at their original
+paths. If either directory is absent on the host, expose an empty read-only
+directory there. Standard per-user fonts are visible through the shared home.
+
+Preserve fonts shipped as app assets in the upstream bundle. If an upstream
+package installs an app-specific font into a system font directory, preserve it
+in an app-owned resource directory and register it for that app as needed.
+Add a packaging-supplied font only for a documented app requirement, in a
+directory separate from the system fonts.
+
+Fontconfig runs with the image's libraries and matching rules. The launcher
+hides its prebuilt image indexes and gives each app container a fresh writable
+Fontconfig cache. Other data in the app's cache persists between launches.
+The [runtime inventory](desktop-runtime-compatibility.md#system-font-qualification)
+records the same-path and rendering tests.
+
+## Shared installer tooling
 
 - **`distrobox-app.sh`** — install / update logic behind
   [`../chatgpt-desktop/chatgpt-desktop-install`](../chatgpt-desktop) and
