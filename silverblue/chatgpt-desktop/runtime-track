@@ -55,7 +55,7 @@ def desktop_selection(container, logs, dest):
             entry = release.get("platforms", {}).get("linux-x86_64")
             if not entry:
                 continue
-            config = {"rpm": rpm, "time": line.split()[0], "log": log.name,
+            config = {"rpm": rpm, "time": line.split()[0],
                       "configSource": line.split(" source=")[-1].split()[0],
                       "channel": "latest", "platformKey": "linux-x86_64",
                       "bundleVersion": release["bundleVersion"], "platform": entry}
@@ -64,6 +64,21 @@ def desktop_selection(container, logs, dest):
                 run(["podman", "cp", f"{container}:/usr/lib/chatgpt/resources/{name}", dest / name])
             return release["bundleVersion"], entry["providers"][0]["url"], entry["digest"], entry["size"], dest / "codex"
     raise ValueError("No explicit Linux desktop release in the selected launch logs")
+
+
+def summarize_trace(lines):
+    targets = {"skillOpened": "presentations/SKILL.md",
+               "artifactToolOpened": "artifact-tool/dist/artifact_tool.mjs"}
+    opened = dict.fromkeys(targets, False)
+    for line in lines:
+        match = re.search(r'\bopenat\([^,]+, "([^"]+)", O_RDONLY(?:\|\w+)*\)\s+=\s+\d+\s*$', line)
+        if match:
+            for key, suffix in targets.items():
+                if match[1].endswith("/" + suffix):
+                    opened[key] = True
+    excerpt = "".join(f"openat O_RDONLY .../{suffix} succeeded\n"
+                      for key, suffix in targets.items() if opened[key])
+    return opened, excerpt
 
 
 def main():
@@ -126,12 +141,10 @@ def main():
                 "--sandbox", "workspace-write", "--json", PROMPT]
     with (dest / "events.jsonl").open("w") as events, (dest / "stderr").open("w") as errors:
         proc = subprocess.run(["timeout", "360", *args_cli], stdout=events, stderr=errors)
-    trace = (dest / "files.trace").read_text(errors="replace").splitlines()
-    def opened(fragment):
-        return any("openat(" in line and fragment in line and "O_RDONLY" in line
-                   and re.search(r"= \d+$", line) for line in trace)
-    result.update(exitCode=proc.returncode, skillOpened=opened("/presentations/SKILL.md"),
-                  artifactToolOpened=opened("/artifact-tool/dist/artifact_tool.mjs"))
+    with (dest / "files.trace").open(errors="replace") as trace:
+        opened, excerpt = summarize_trace(trace)
+    (dest / "trace-excerpt.txt").write_text(excerpt)
+    result.update(exitCode=proc.returncode, **opened)
     pptx = work / "probe.pptx"
     result["slideVerified"] = False
     if pptx.is_file():
