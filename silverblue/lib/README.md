@@ -31,9 +31,13 @@ storing them in an application layer. The upstream Fedora Toolbox 44 and Ubuntu
 when changing it, since a later build mount cannot remove data from a base layer.
 
 At launch, Fontconfig uses the image's libraries and matching rules with the
-host fonts. The launcher masks system cache directories, including any indexes
-in older images, and gives each app container a fresh writable Fontconfig
-cache. Other data in the app's cache persists between launches.
+host fonts. The launcher looks for host system indexes in
+`/usr/lib/fontconfig/cache` and then `/var/cache/fontconfig`. It binds the
+first readable directory containing indexes read-only at both guest locations,
+so Fedora and Ubuntu can each use their native cache path. Without a host
+index directory, empty mounts hide any old image indexes. Each app instance
+has a private writable Fontconfig cache for missing, stale or incompatible
+entries. Other data in the app's cache persists between launches.
 The [runtime inventory](desktop-runtime-compatibility.md#system-font-qualification)
 records the same-path and rendering tests.
 

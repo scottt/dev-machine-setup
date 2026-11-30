@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare the running app image with and without the host font policy.
+# Compare the active app image with and without host fonts and indexes.
 set -euo pipefail
 lib=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$lib/podman-desktop-runtime.sh"
@@ -9,7 +9,9 @@ case "$app" in
     *) echo "Expected antigravity, chatgpt or claude" >&2; exit 2 ;;
 esac
 desktop_podman_options "" "$app"
-image=$(podman container inspect --format '{{.Image}}' "$app-desktop-gui")
+if ! image=$(podman container inspect --format '{{.Image}}' "$app-desktop-gui" 2>/dev/null); then
+    read -r image _ < "${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/$app-desktop/images"
+fi
 work=$(mktemp -d)
 container=
 cleanup() {
@@ -27,10 +29,23 @@ system_font_files() {
 }
 fc-list --format '%{file}\n' | system_font_files > "$work/host-files"
 
-for variant in with without; do
+declare -A private_counts
+for variant in with without-cache without; do
     options=()
     set -- "${desktop_options[@]}"
     while (($#)); do
+        if [[ $variant != with && $1 == --volume ]]; then
+            # Keep image indexes hidden in both controls. In particular, a host
+            # index would be stale against the image fonts in the last control.
+            case $2 in
+                *:/usr/lib/fontconfig/cache:ro|*:/var/cache/fontconfig:ro)
+                    dest=${2#*:}
+                    options+=(--tmpfs "${dest%:ro}:ro,notmpcopyup")
+                    shift 2
+                    continue
+                    ;;
+            esac
+        fi
         if [[ $variant == without && ( $1 == --volume || $1 == --tmpfs ) ]]; then
             case $2 in
                 /usr/share/fonts:*|/usr/local/share/fonts:*)
@@ -44,19 +59,42 @@ for variant in with without; do
     done
     container=$(podman run -d --rm "${options[@]}" \
         --entrypoint /usr/bin/sleep "$image" 600)
-    if [[ $variant == with ]]; then
+    if [[ $variant != without ]]; then
         podman exec "$container" fc-list --format '%{file}\n' | system_font_files > "$work/app-files"
         diff -u "$work/host-files" "$work/app-files"
-        echo "$app matched $(wc -l < "$work/host-files") host system font files"
+        echo "$app ($variant) matched $(wc -l < "$work/host-files") host system font files"
+        private_counts[$variant]=$(podman exec -i "$container" python3 - <<'PYTHON'
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+for path in ("/usr/lib/fontconfig/cache", "/var/cache/fontconfig"):
+    if not os.statvfs(path).f_flag & os.ST_RDONLY:
+        raise SystemExit(f"System Fontconfig cache is writable: {path}")
+
+private = Path(os.environ["XDG_CACHE_HOME"]) / "fontconfig"
+before = set(private.glob("*.cache-*"))
+print(len(before))
+with tempfile.TemporaryDirectory(dir="/tmp") as uncached:
+    subprocess.run(["fc-cache", uncached], check=True, stdout=subprocess.DEVNULL)
+    if not set(private.glob("*.cache-*")) - before:
+        raise SystemExit("A new font directory did not produce a private cache index")
+PYTHON
+        )
+        echo "Private indexes after fc-list: ${private_counts[$variant]}. A forced miss wrote a new private index."
     fi
-    "$lib/desktop-runtime-audit" capture --app "$app" --direct-container "$container" \
-        --output "$work/$variant.json"
+    if [[ $variant != without-cache ]]; then
+        "$lib/desktop-runtime-audit" capture --app "$app" --direct-container "$container" \
+            --output "$work/$variant.json"
+    fi
     podman rm -f "$container" >/dev/null
     container=
 done
 
-/usr/bin/python3 - "$work" "$app" <<'PY'
+/usr/bin/python3 - "$work" "$app" "${private_counts[with]}" "${private_counts[without-cache]}" <<'PY'
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -65,6 +103,15 @@ def direct(variant):
     return json.loads((work / f"{variant}.json").read_text())["apps"][sys.argv[2]]["direct"]
 
 with_fonts, without_fonts = direct("with"), direct("without")
+cache_paths = ("/usr/lib/fontconfig/cache", "/var/cache/fontconfig")
+source = next((p for p in cache_paths if os.access(p, os.R_OK | os.X_OK) and any(Path(p).glob("*.cache-*"))), None)
+config = with_fonts["observations"]["configured"]
+for dest in cache_paths:
+    if source:
+        if f"{dest} <- {source} (bind ro)" not in config["mounts"]:
+            sys.exit(f"Missing read-only host cache mount at {dest}")
+    elif dest not in config["tmpfs"]:
+        sys.exit(f"Image cache exposed at {dest}")
 paths = ("/usr/share/fonts", "/usr/local/share/fonts")
 for path in paths:
     for side, enabled in ((with_fonts, True), (without_fonts, False)):
@@ -86,6 +133,9 @@ for name in ("font_return", "font_bopomofo", "font_cjk"):
         sys.exit("Font qualification failed or rendering could not be observed")
     if negative == "fail":
         lost.append(name)
+if int(sys.argv[3]) >= int(sys.argv[4]):
+    print("Private fallback verified, but no host cache hit was demonstrated")
+    sys.exit(77)
 if not lost:
     print("Image or other available fonts cover all samples without the host mounts")
     sys.exit(77)

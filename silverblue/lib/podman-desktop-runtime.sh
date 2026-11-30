@@ -19,6 +19,25 @@ desktop_ssh_agent_options() {
 	desktop_options+=(--env "SSH_AUTH_SOCK=$socket")
 }
 
+# Both Fedora and Ubuntu guests must see the host's index for the font tree
+# mounted at /usr/share/fonts. Fontconfig handles individual format misses.
+desktop_fontconfig_cache_options() {
+	local source='' candidate destination
+	for candidate in "$@"; do
+		if [[ -r "$candidate" && -x "$candidate" ]] && compgen -G "$candidate/*.cache-*" >/dev/null; then
+			source="$candidate"
+			break
+		fi
+	done
+	for destination in /usr/lib/fontconfig/cache /var/cache/fontconfig; do
+		if [[ -n "$source" ]]; then
+			desktop_options+=(--volume "$source:$destination:ro")
+		else
+			desktop_options+=(--tmpfs "$destination:ro,notmpcopyup")
+		fi
+	done
+}
+
 desktop_podman_options() {
 	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache
 	home="$(realpath -e -- "$HOME")" || return
@@ -56,14 +75,11 @@ desktop_podman_options() {
 			desktop_options+=(--tmpfs "$path:ro,notmpcopyup,mode=0555")
 		fi
 	done
-	# Both Fedora and Ubuntu ship Fontconfig indexes keyed by font paths.
-	# Silverblue's zero directory mtimes can make an image index appear valid
-	# for the mounted host tree. Start each app instance with a fresh index.
+	desktop_fontconfig_cache_options /usr/lib/fontconfig/cache /var/cache/fontconfig
+	# Misses go into this container's private writable Fontconfig cache.
 	cache="$home/.local/share/$app-gui-container-cache"
 	mkdir -p -- "$cache/fontconfig" || return
 	desktop_options+=(
-		--tmpfs /usr/lib/fontconfig/cache:ro,notmpcopyup
-		--tmpfs /var/cache/fontconfig:ro,notmpcopyup
 		--tmpfs "$cache/fontconfig:rw,notmpcopyup,mode=1777"
 		--env "XDG_CACHE_HOME=$cache"
 	)

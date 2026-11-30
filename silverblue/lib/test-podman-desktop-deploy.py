@@ -109,6 +109,27 @@ class DirectDeploymentTests(unittest.TestCase):
 
 
 class RuntimeOptionsTests(unittest.TestCase):
+    def test_host_fontconfig_cache_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            primary = Path(directory) / "fedora"
+            alternate = Path(directory) / "ubuntu"
+            primary.mkdir()
+            alternate.mkdir()
+            for source in (None, alternate, primary):
+                if source is not None:
+                    (source / "example-le64.cache-9").touch()
+                result = subprocess.check_output(
+                    ["bash", "-ec", 'source "$1"; desktop_options=(); desktop_fontconfig_cache_options "$2" "$3"; '
+                     'printf "%s\\n" "${desktop_options[@]}"', "runtime-test",
+                     str(LIB / "podman-desktop-runtime.sh"), str(primary), str(alternate)], text=True)
+                expected = []
+                for destination in ("/usr/lib/fontconfig/cache", "/var/cache/fontconfig"):
+                    if source is None:
+                        expected.extend(("--tmpfs", f"{destination}:ro,notmpcopyup"))
+                    else:
+                        expected.extend(("--volume", f"{source}:{destination}:ro"))
+                self.assertEqual(result.splitlines(), expected)
+
     def test_rootless_desktop_defaults_share_host_namespaces_and_devices(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(

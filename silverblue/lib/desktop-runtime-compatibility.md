@@ -111,9 +111,10 @@ Fontconfig listed only 43 faces against 546 on the host. Its Fedora image
 index was keyed by the same directory path. Fontconfig accepted it against
 the Silverblue directory with an epoch modification time. Fedora stores that
 index in `/usr/lib/fontconfig/cache` and Ubuntu in `/var/cache/fontconfig`.
-Podman ordinarily copies underlying files into a tmpfs. The launcher uses
-`notmpcopyup` for both index locations, missing host font directories, and
-the per-app Fontconfig cache so the app scans the files actually mounted.
+The launcher now binds the host's system cache read-only at both guest cache
+paths. When the host cache is absent it masks the old image indexes with
+empty tmpfs mounts. `notmpcopyup` keeps those mounts, missing host font
+directories and the per-instance writable cache empty at container creation.
 
 On evox1, `/usr/share/fonts` existed and `/usr/local/share/fonts` was absent.
 Disposable Antigravity, ChatGPT and Claude containers each enumerated the same
@@ -122,6 +123,13 @@ Traditional Chinese and Bopomofo. Removing the font mounts from the same
 Antigravity image lost all three samples. The existing ChatGPT and Claude
 images still contained enough fonts to pass the negative control. Their
 build recipes now leave the additional CJK font packages to the host.
+
+On evox1, the installed launcher’s mounts were verified using disposable
+containers from the three deployed images. All three saw both system cache
+locations as read-only. Enumerating the same 232 host font files produced
+one private index with the host cache and 30 when the test hid it. Asking
+Fontconfig to index a new temporary directory produced an additional index
+in the private writable cache in all three apps.
 
 A subsequent build on tt0 put each package install’s Fontconfig cache on a
 temporary build mount. Inspection of every stored layer found zero Fontconfig
@@ -177,11 +185,12 @@ trust-store behavior, generic host file opening and clean-profile upgrades
 also remain outside these probes.
 
 Run the two offline test suites with system Python. The live font control
-accepts `antigravity` (default), `chatgpt`, or `claude`. It creates two
-disposable containers from that app’s running image, checks the positive
-candidate's system font file list against the host, and exercises all three
-glyph samples with and without the policy. Exit 77 means the negative control
-also covered all samples.
+accepts `antigravity` (default), `chatgpt`, or `claude`. It uses three disposable containers from the running
+or selected deployment image. It checks the host font file list with the host
+cache available and hidden, verifies a forced miss writes privately, and
+renders all three samples with and without host fonts. Exit 77 means a
+control could not demonstrate a cache hit or a glyph-coverage difference.
+The output identifies which control was inconclusive.
 
 ```bash
 /usr/bin/python3 "$lib/test-desktop-runtime-probe.py"
