@@ -1,0 +1,12 @@
+{
+  "codex": {
+    "version": "0.172.0",
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-x86_64-unknown-linux-musl.tar.zst",
+    "sha256": "40e15ab97830b71a642a4b7328ca4c301bf0b5e0faafe68aaa6e1a94b04ff15f"
+  },
+  "claude": {
+    "version": "2.1.332",
+    "url": "https://downloads.claude.ai/claude-code-releases/2.1.332/linux-x64/claude",
+    "sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026"
+  }
+}

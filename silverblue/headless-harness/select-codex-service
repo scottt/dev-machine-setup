@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Select the next executable for tt0's existing adopting systemd unit.
+set -euo pipefail
+id=${1:-}
+[[ $# == 1 && $id =~ ^[a-f0-9]{64}$ ]] || { echo 'usage: select-codex-service STAGED_CODEX_IMAGE_ID' >&2; exit 2; }
+unit=codex-headless.service
+relative=".local/share/headless-harness/codex/releases/$id/bin/codex"
+test -x "$HOME/$relative"
+test -x "$HOME/.local/libexec/codex-headless/start.py"
+[[ $(systemctl --user show -P LoadState "$unit") == loaded ]]
+directory="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit.d"
+mkdir -p -- "$directory"
+target="$directory/70-headless-harness-oci.conf"
+if [[ -e $target ]] && ! grep -Fxq '# Managed by headless-harness/select-codex-service' "$target"; then
+    echo "Existing unmanaged override: $target" >&2
+    exit 1
+fi
+temp=$(mktemp "$directory/.oci.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+cat > "$temp" <<EOF
+# Managed by headless-harness/select-codex-service
+[Service]
+ExecStart=
+ExecStart=/usr/bin/python3 %h/.local/libexec/codex-headless/start.py --unit %n --socket %h/.codex/app-server-control/app-server-control.sock -- %h/$relative -c features.code_mode_host=true app-server --listen unix://
+EOF
+mv -Tf -- "$temp" "$target"
+systemctl --user daemon-reload
+effective=$(systemctl --user show -p ExecStart --value "$unit")
+[[ $effective == *"/$relative "* ]] || { echo 'Another override controls ExecStart' >&2; exit 1; }
+printf '%s selected for the next start of %s\n' "$id" "$unit"

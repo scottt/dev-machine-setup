@@ -1,2 +1,3 @@
+# Optional Homebrew track. tt0 uses silverblue/headless-harness instead.
 cask "claude-code@latest"
 cask "codex"

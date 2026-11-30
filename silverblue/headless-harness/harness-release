@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Build an OCI carrier, stage its payload on this host, or select a staged release.
+set -euo pipefail
+die() { echo "$*" >&2; exit 1; }
+usage() { die "usage: harness-release {build|stage|activate} {codex|claude} [local-image-for-stage-or-image-id-for-activate]"; }
+[[ $# -ge 2 && $# -le 3 ]] || usage
+action=$1 app=$2
+case $app in codex|claude) ;; *) usage ;; esac
+[[ $(uname -sm) == 'Linux x86_64' ]] || die 'Release locks target Linux x86-64.'
+dir=$(cd -- "$(dirname -- "$0")" && pwd)
+version=$(jq -er --arg app "$app" '.[$app].version' "$dir/releases.json")
+image="localhost/headless-$app:$version"
+root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app"
+case $action in
+build)
+    [[ $# == 2 ]] || usage
+    url=$(jq -er --arg app "$app" '.[$app].url' "$dir/releases.json")
+    sha=$(jq -er --arg app "$app" '.[$app].sha256' "$dir/releases.json")
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    mkdir -p "$work/context/payload/bin"
+    curl --fail --location --silent --show-error --retry 2 "$url" -o "$work/download"
+    printf '%s  %s\n' "$sha" "$work/download" | sha256sum --check --status || die 'Upstream checksum mismatch.'
+    if [[ $app == codex ]]; then
+        tar --extract --zstd --no-same-owner -f "$work/download" -C "$work/context/payload"
+    else
+        install -m755 "$work/download" "$work/context/payload/bin/claude"
+    fi
+    podman build --pull=never --network=none --format oci --build-arg "APP=$app" \
+        --build-arg "VERSION=$version" --build-arg "SHA256=$sha" \
+        -t "$image" -f "$dir/Containerfile" "$work/context"
+    ;;
+stage)
+    # Pin the resolved ID before extracting from a possibly mutable tag.
+    image=${3:-$image}
+    id=$(podman image inspect --format '{{.Id}}' "$image")
+    [[ $id =~ ^[a-f0-9]{64}$ ]] || die 'Expected a local immutable image ID.'
+    platform=$(podman image inspect --format '{{.Os}}/{{.Architecture}}' "$id")
+    [[ $platform == linux/amd64 ]] || die "Unexpected image platform: $platform"
+    labels=$(podman image inspect --format '{{json .Labels}}' "$id")
+    [[ $(jq -er '."org.opencontainers.image.title"' <<< "$labels") == "$app" ]] || die 'Wrong harness image.'
+    release_version=$(jq -er '."org.opencontainers.image.version"' <<< "$labels")
+    mkdir -p "$root/releases"
+    exec 9>"$root/lock"; flock 9
+    dest="$root/releases/$id"
+    if [[ ! -d $dest ]]; then
+        work=$(mktemp -d "$root/.stage.XXXXXXXX")
+        container=''
+        cleanup() {
+            if [[ -n $container ]]; then podman rm "$container" >/dev/null; fi
+            rm -rf -- "$work"
+        }
+        trap cleanup EXIT
+        container=$(podman create --pull=never --network=none "$id" /unused)
+        mkdir "$work/payload" "$work/home"
+        podman cp "$container:/opt/harness/." "$work/payload/"
+        exe="$work/payload/bin/$app"
+        [[ -x $exe ]] || die 'Missing executable.'
+        if [[ $app == codex ]]; then
+            for helper in bin/codex-code-mode-host bin/codex-exec-server codex-path/rg; do
+                [[ -x $work/payload/$helper ]] || die "Missing $helper"
+            done
+        fi
+        reported=$(env -i HOME="$work/home" PATH=/usr/bin:/bin "$exe" --version)
+        case "$app:$reported" in "claude:$release_version (Claude Code)"|"codex:codex-cli $release_version") ;; *) die "Unexpected version: $reported" ;; esac
+        printf '%s\n' "$labels" > "$work/payload/oci-labels.json"
+        mv -T -- "$work/payload" "$dest"
+    fi
+    echo "$dest"
+    ;;
+activate)
+    [[ $# == 3 && $3 =~ ^[a-f0-9]{64}$ ]] || usage
+    id=$3
+    [[ -x $root/releases/$id/bin/$app ]] || die 'Stage this image before activation.'
+    bindir="$HOME/.local/bin"
+    mkdir -p "$bindir"
+    exec 9>"$root/lock"; flock 9
+    expected="$root/launch"
+    if [[ -e $bindir/$app || -L $bindir/$app ]]; then
+        [[ $(readlink "$bindir/$app") == "$expected" ]] || die "Existing launcher at $bindir/$app"
+    fi
+    work=$(mktemp -d "$root/.activate.XXXXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    # Resolve current once per invocation. Worker helpers live beside this exact executable.
+    printf '%s\n' '#!/usr/bin/env bash' 'set -eu' > "$work/launch"
+    if [[ $app == claude ]]; then echo 'export DISABLE_AUTOUPDATER=1' >> "$work/launch"; fi
+    # Expand $exe and the arguments in the installed launcher.
+    # shellcheck disable=SC2016
+    printf 'exe=$(readlink -e -- %q)\nexec "$exe" "$@"\n' "$root/current/bin/$app" >> "$work/launch"
+    chmod 755 "$work/launch"
+    mv -Tf -- "$work/launch" "$expected"
+    ln -s "releases/$id" "$work/current"
+    mv -Tf -- "$work/current" "$root/current"
+    if [[ ! -L $bindir/$app ]]; then ln -s -- "$expected" "$bindir/$app"; fi
+    echo "$app -> $id (new launches)"
+    ;;
+*) usage ;;
+esac

@@ -1,0 +1,6 @@
+FROM scratch
+ARG APP
+ARG VERSION
+ARG SHA256
+LABEL org.opencontainers.image.title="$APP" org.opencontainers.image.version="$VERSION" devsetup.upstream.sha256="$SHA256"
+COPY payload/ /opt/harness/
