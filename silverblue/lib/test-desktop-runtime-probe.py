@@ -26,7 +26,8 @@ class RuntimeProbeTest(unittest.TestCase):
         env = {**os.environ, "SSH_AUTH_SOCK": "/path/that/does/not/exist",
                "MY_FAKE_SECRET": "do-not-print-this", "https_proxy": "also-do-not-print"}
         args = [sys.executable, "-", "--app", "antigravity", "--timezone-offsets", "0", "0"]
-        output = subprocess.check_output(args, input=SOURCE.read_bytes(), env=env)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = subprocess.check_output(args, input=SOURCE.read_bytes(), env={**env, "HOME": tmp})
         for secret in (b"MY_FAKE_SECRET", b"do-not-print", b"/path/that/does/not/exist"):
             self.assertNotIn(secret, output)
         data = json.loads(output)
@@ -57,6 +58,16 @@ class RuntimeProbeTest(unittest.TestCase):
         self.assertEqual(probe.timezone_check([0, 0], None)["status"], "unobserved")
         self.assertEqual(probe.timezone_check([0, 3600], [0, 3600])["status"], "pass")
         self.assertEqual(probe.timezone_check([0, 0], [0, 3600])["status"], "fail")
+
+    def test_locale_uses_original_environment(self):
+        with patch.dict(os.environ, {"LC_CTYPE": "C.UTF-8", "LC_ALL": "C.UTF-8"}), \
+             patch.object(probe.subprocess, "run") as run:
+            run.return_value = SimpleNamespace(returncode=0, stdout=b"ANSI_X3.4-1968\n")
+            self.assertEqual(probe.exec_charmap({b"LANG": b"C"}), "ASCII")
+            env = run.call_args.kwargs["env"]
+            self.assertNotIn("LC_CTYPE", env)
+            self.assertNotIn("LC_ALL", env)
+            self.assertEqual(env["LANG"], "C")
 
     def test_ssh_empty_agent_and_error(self):
         with patch.dict(os.environ, {"SSH_AUTH_SOCK": "private-agent-path"}), \

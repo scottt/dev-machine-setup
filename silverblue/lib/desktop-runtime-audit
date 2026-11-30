@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""Capture desktop compatibility evidence and compare it with a reviewed capture."""
+
+import argparse
+from collections import Counter
+import json
+import os
+import re
+import runpy
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+APPS = ("antigravity", "chatgpt", "claude")
+BACKENDS = ("legacy", "direct")
+PROBE = Path(__file__).with_name("desktop-runtime-probe.py")
+CHECKS = {"font_return", "font_bopomofo", "font_cjk", "ssh_agent", "timezone",
+          "private_tmp", "session_bus", "wayland", "gpu", "tpm"}
+SCOPES = ("configured", "entrypoint_process", "app_process", "desktop_user_exec")
+ELECTRON_NAMES = {
+    "antigravity": {"antigravity"},
+    "chatgpt": {"chatgpt"},
+    "claude": {"claude", "claude-desktop"},
+}
+SCHEMA = 1
+
+# Never serialize Podman inspect, environ, process command lines or mount sources.
+# Destinations outside the documented system paths are counted by category.
+SYSTEM_PATHS = set("""
+/ /dev /dev/shm /tmp /tmp/.X11-unix /run/host /run/dbus/system_bus_socket
+/run/devsetup-ssh-agent /usr/local/bin/xdg-open /usr/share/fonts /usr/local/share/fonts
+/usr/local/share/fonts/host-local /usr/local/share/fonts/host-system
+/usr/share/themes /usr/share/icons /usr/local/share/themes /usr/local/share/icons /etc/localtime /run/udev
+/etc/hosts /etc/resolv.conf /etc/hostname /etc/machine-id /run/media /mnt /media
+""".split())
+
+
+def path_label(path):
+    if path in SYSTEM_PATHS:
+        return path
+    home = Path.home().resolve()
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    for directory, label in ((home, "$HOME"), (runtime, "$XDG_RUNTIME_DIR")):
+        if Path(path) == directory:
+            return label
+        if Path(path).is_relative_to(directory):
+            return f"{label}/<child>"
+    return "<other>"
+
+
+def configured(info, env_names):
+    host = info["HostConfig"]
+    mounts = Counter()
+    for mount in info.get("Mounts") or []:
+        label = path_label(mount["Destination"])
+        access = "rw" if mount["RW"] else "ro"
+        source = path_label(mount["Source"]) if mount["Type"] == "bind" else mount["Type"]
+        mounts[f"{label} <- {source} ({mount['Type']} {access})"] += 1
+    return {
+        "mounts": dict(mounts),
+        "env_present": sorted({v.partition("=")[0] for v in info["Config"]["Env"]} & set(env_names)),
+        "tmpfs": sorted(path_label(p) for p in (host.get("Tmpfs") or {})),
+        "working_directory": path_label(info["Config"]["WorkingDir"] or "/"),
+        "pid_namespace": host["PidMode"], "ipc_namespace": host["IpcMode"],
+        "network_mode": host["NetworkMode"], "uts_namespace": host["UTSMode"],
+        "cgroup_namespace": host["CgroupMode"], "privileged": host["Privileged"],
+        "pids_limit": host["PidsLimit"], "readonly_root": host["ReadonlyRootfs"],
+        "hostname_matches_host": info["Config"]["Hostname"] == os.uname().nodename,
+    }
+
+
+def process_observations(pid, env_names=()):
+    proc = Path("/proc") / str(pid)
+    data = {}
+    try:
+        fields = dict(line.split(":", 1) for line in (proc / "status").read_text().splitlines())
+        data["uid_matches_host"] = int(fields["Uid"].split()[1]) == os.getuid()
+        data["gid_matches_host"] = int(fields["Gid"].split()[1]) == os.getgid()
+        groups = {int(group) for group in fields["Groups"].split()}
+        data["groups_match_host"] = groups | {os.getgid()} == set(os.getgroups()) | {os.getgid()}
+    except (FileNotFoundError, PermissionError) as exc:
+        data["identity_unobserved"] = type(exc).__name__
+    for key in ("cwd", "ns/pid", "ns/ipc", "ns/net", "ns/uts", "ns/cgroup"):
+        try:
+            value = os.readlink(proc / key)
+            data[key] = path_label(value) if key == "cwd" else value == os.readlink(Path("/proc/self") / key)
+        except (FileNotFoundError, PermissionError) as exc:
+            data[key] = type(exc).__name__
+    if env_names:
+        try:
+            keys = {entry.partition(b"=")[0] for entry in (proc / "environ").read_bytes().split(b"\0")}
+            data["env_present"] = sorted(name for name in env_names if name.encode() in keys)
+        except (FileNotFoundError, PermissionError) as exc:
+            data["env_unobserved"] = type(exc).__name__
+    return data
+
+
+def is_main_process(proc, app, comm):
+    argv = (proc / "cmdline").read_bytes().split(b"\0")
+    if not argv[0] or any(arg.startswith(b"--type=") for arg in argv):
+        return False
+    # Generic Electron must name the packaged app in an argument.
+    return comm != "electron" or any(app.encode() in arg.lower() for arg in argv)
+
+
+def app_process(entry_pid, app, env_names, procfs=Path("/proc")):
+    # With --pid=host, Podman top can list unrelated host processes. The
+    # inspected entrypoint belongs to this container even when systemd moves
+    # the GUI to an app scope of its own. Use its mount namespace for children.
+    entry = procfs / str(entry_pid)
+    names = ELECTRON_NAMES[app] | {"electron"}
+    try:
+        comm = (entry / "comm").read_text().strip().casefold()
+        if comm in names and is_main_process(entry, app, comm):
+            return {"state": "observed", **process_observations(entry_pid, env_names)}
+        mount_ns = os.readlink(entry / "ns/mnt")
+    except PermissionError:
+        return {"state": "unreadable"}
+    except FileNotFoundError:
+        return {"state": "entrypoint_exited"}
+    candidates = []
+    unreadable = False
+    for proc in procfs.iterdir():
+        if not proc.name.isdecimal() or proc == entry:
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            comm = (proc / "comm").read_text().strip().casefold()
+            if comm not in names or os.readlink(proc / "ns/mnt") != mount_ns:
+                continue
+            if is_main_process(proc, app, comm):
+                candidates.append(int(proc.name))
+        except FileNotFoundError:
+            continue  # transient unrelated /proc entries are common
+        except PermissionError:
+            unreadable = True
+    if len(candidates) == 1 and not unreadable:
+        return {"state": "observed", **process_observations(candidates[0], env_names)}
+    if unreadable:
+        return {"state": "unreadable"}
+    return {"state": "ambiguous" if candidates else "no_matching_process"}
+
+
+def run(args, stdin=None):
+    return subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=60)
+
+
+def successful(result, name):
+    if result.returncode:
+        raise ValueError(f"{name} exited {result.returncode}")
+    return result.stdout
+
+
+def checked_probe(output):
+    result = json.loads(output)
+    if not isinstance(result["observations"], dict) or set(result["checks"]) != CHECKS:
+        raise ValueError("probe returned unexpected observations or check names")
+    for check in result["checks"].values():
+        if check["status"] not in {"pass", "fail", "unobserved"} or not isinstance(check["detail"], str):
+            raise ValueError("probe returned an invalid check")
+    return result
+
+
+def container_snapshot(name, app, source, offsets, resources, env_names):
+    exists = run(["podman", "container", "exists", name])
+    if exists.returncode == 1:
+        return {"state": "absent"}
+    successful(exists, "podman container exists")
+    args = ["podman", "container", "inspect", name]
+    info, = json.loads(successful(run(args), "podman container inspect"))
+    obs = {"configured": configured(info, env_names)}
+    result = {"state": info["State"]["Status"], "image_id": info["Image"], "observations": obs}
+    label = (info["Config"].get("Labels") or {}).get("dev-machine-setup.versions", "")
+    match = re.search(r"(?:^|\s)(?:ANTIGRAVITY_RELEASE|CLAUDE_VERSION|CHATGPT_VERSION)=([\w.~+-]{1,128})(?:\s|$)", label)
+    if match:
+        result["app_version"] = match[1]
+    if result["state"] != "running":
+        return result
+    obs["entrypoint_process"] = process_observations(info["State"]["Pid"])
+    obs["app_process"] = app_process(info["State"]["Pid"], app, env_names)
+    probe_args = ["--app", app, "--timezone-offsets", *(str(offset) for offset in offsets),
+                  "--host-resources", json.dumps(resources, sort_keys=True)]
+    command = ["podman", "exec", "-i", "--user", f"{os.getuid()}:{os.getgid()}", info["Id"],
+               "python3", "-", *probe_args]
+    response = run(command, source)
+    if response.returncode:
+        result["probe_unobserved"] = f"podman exec exited {response.returncode}"
+    else:
+        measured = checked_probe(response.stdout)
+        measured["observations"].pop("host_resources", None)
+        obs["desktop_user_exec"] = measured["observations"]
+        result["checks"] = measured["checks"]
+    # A restart during the measurement could mix facts from different processes.
+    end, = json.loads(successful(run(args), "podman container re-inspect"))
+    if (end["Id"] != info["Id"] or any(end["State"][key] != info["State"][key]
+                                       for key in ("Status", "Pid", "StartedAt"))):
+        raise ValueError(f"{app} container changed during capture")
+    return result
+
+
+def capture(args):
+    # Import only for the shared public allowlist. The same source runs in each guest.
+    env_names = runpy.run_path(str(PROBE))["ENV_NAMES"]
+    source = PROBE.read_text()
+    host = checked_probe(successful(run([sys.executable, "-"], source), "host probe"))
+    offsets = host["observations"]["timezone_offsets"]
+    resources = host["observations"].pop("host_resources")
+    result = {"schema": SCHEMA, "host": host, "apps": {}, "versions": {}}
+    for tool in ("podman", "distrobox"):
+        try:
+            version = run([tool, "--version"])
+        except FileNotFoundError:
+            if tool == "podman":
+                raise
+            result["versions"][tool] = "absent"
+        else:
+            result["versions"][tool] = successful(version, tool).strip()
+    for app in [args.app] if args.app else APPS:
+        result["apps"][app] = {
+            "legacy": container_snapshot(app, app, source, offsets, resources, env_names),
+            "direct": container_snapshot(args.direct_container or f"{app}-desktop-gui", app, source, offsets, resources, env_names),
+        }
+    return result
+
+
+def leaves(obj, path=""):
+    result = {}
+    for key, value in obj.items():
+        label = f"{path}.{key}" if path else key
+        if isinstance(value, dict):
+            result.update(leaves(value, label))
+        else:
+            result[label] = value
+    return result
+
+
+def differences(before, after):
+    old, new = leaves(before), leaves(after)
+    for key in sorted(old.keys() | new.keys()):
+        if key not in old or key not in new or old[key] != new[key]:
+            first = json.dumps(old[key]) if key in old else "<absent>"
+            second = json.dumps(new[key]) if key in new else "<absent>"
+            yield f"{key}: {first} -> {second}"
+
+
+def check_statuses(side):
+    return {name: check["status"] for name, check in side["checks"].items()}
+
+
+def pair_report(snapshot):
+    for app, pair in sorted(snapshot["apps"].items()):
+        old, new = (pair[key] for key in BACKENDS)
+        print(f"{app}: legacy {old['state']} -> direct {new['state']}")
+        for scope in SCOPES:
+            if not all(scope in side.get("observations", {}) for side in (old, new)):
+                print(f"  {scope}: unobserved on one or both sides")
+                continue
+            for diff in differences(old["observations"][scope], new["observations"][scope]):
+                print(f"  {scope}.{diff}")
+        if "checks" in old and "checks" in new:
+            for diff in differences(check_statuses(old), check_statuses(new)):
+                print(f"  checks.{diff}")
+        else:
+            print("  checks: unobserved on one or both sides")
+
+
+def compare(baseline, current):
+    failed, drift, incomplete = [], [], []
+    for change in differences(baseline["host"]["observations"], current["host"]["observations"]):
+        drift.append(f"host.{change}")
+    drift.extend(f"host.checks.{line}" for line in differences(
+        check_statuses(baseline["host"]), check_statuses(current["host"])))
+    if set(baseline["apps"]) != set(current["apps"]):
+        raise ValueError("baseline and current capture must cover the same apps")
+    for app, pair in sorted(current["apps"].items()):
+        for backend in BACKENDS:
+            label = f"{app}.{backend}"
+            before, after = baseline["apps"][app][backend], pair[backend]
+            if backend == "legacy" and after["state"] == "absent":
+                print(f"{label}: retired or absent; retained baseline is the historical reference")
+                continue
+            current_obs = after.get("observations", {})
+            expected_scopes = set(SCOPES) if after["state"] == "running" else {"configured"}
+            if after["state"] == "absent":
+                expected_scopes.clear()
+            for scope in sorted(expected_scopes - current_obs.keys()):
+                incomplete.append(f"{label}.{scope}: missing observation")
+            for scope, obs in current_obs.items():
+                old = before.get("observations", {}).get(scope, {})
+                drift.extend(f"{label}.{scope}.{line}" for line in differences(old, obs))
+            if "checks" in after and "checks" in before:
+                drift.extend(f"{label}.checks.{line}" for line in differences(check_statuses(before), check_statuses(after)))
+            if backend == "legacy":
+                if before["state"] != after["state"]:
+                    print(f"{label}: observation availability changed ({before['state']} -> {after['state']})")
+                if after.get("probe_unobserved"):
+                    incomplete.append(f"{label}: {after['probe_unobserved']}")
+                continue
+            if after["state"] != "running" or "checks" not in after:
+                incomplete.append(f"{label}: {after.get('probe_unobserved', after['state'])}")
+                continue
+            if set(after["checks"]) != CHECKS:
+                raise ValueError(f"{label}: incomplete set of check names")
+            for name, check in sorted(after["checks"].items()):
+                line = f"{label}.{name}: {check['detail']}"
+                if check["status"] == "fail":
+                    failed.append(line)
+                elif check["status"] == "unobserved":
+                    incomplete.append(line)
+                elif check["status"] != "pass":
+                    raise ValueError(f"{label}.{name}: invalid check status")
+    for title, lines in (("Required capability failures", failed), ("Observation drift", drift),
+                         ("Incomplete checks", incomplete)):
+        print(f"{title} ({len(lines)})")
+        for line in lines:
+            print(f"  {line}")
+    if failed:
+        return 1
+    if drift:
+        return 3
+    if incomplete:
+        return 4
+    return 0
+
+
+def read_snapshot(path):
+    data = json.loads(path.read_text())
+    if data["schema"] != SCHEMA or not data["apps"] or set(data["apps"]) - set(APPS):
+        raise ValueError(f"unsupported snapshot: {path}")
+    return data
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(required=True, dest="action")
+    save = sub.add_parser("capture", help="inspect host and existing containers")
+    save.add_argument("--app", choices=APPS)
+    save.add_argument("--direct-container", help="override the direct container for a single --app")
+    save.add_argument("--output", type=Path)
+    show = sub.add_parser("compare", help="show legacy to direct differences within a capture")
+    show.add_argument("snapshot", type=Path)
+    check = sub.add_parser("check", help="check direct capabilities and drift since a reviewed capture")
+    check.add_argument("baseline", type=Path)
+    check.add_argument("current", type=Path)
+    args = parser.parse_args()
+    if args.action == "capture" and args.direct_container and not args.app:
+        parser.error("--direct-container requires --app")
+    if args.action == "capture" and args.direct_container and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", args.direct_container):
+        parser.error("invalid Podman container name")
+    try:
+        if args.action == "capture":
+            output = json.dumps(capture(args), sort_keys=True, indent=2) + "\n"
+            if args.output:
+                with tempfile.NamedTemporaryFile(mode="w", dir=args.output.parent, delete=False) as temporary:
+                    try:
+                        temporary.write(output)
+                        temporary.flush()
+                        os.replace(temporary.name, args.output)
+                    finally:
+                        Path(temporary.name).unlink(missing_ok=True)
+            else:
+                sys.stdout.write(output)
+        elif args.action == "compare":
+            pair_report(read_snapshot(args.snapshot))
+        else:
+            return compare(read_snapshot(args.baseline), read_snapshot(args.current))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        print(f"audit error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

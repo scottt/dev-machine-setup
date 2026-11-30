@@ -214,6 +214,27 @@ def resource_checks(tmp, mounted_tmp, resources, host):
     return checks
 
 
+def exec_charmap(initial_env):
+    # Python can add LC_CTYPE=C.UTF-8 at startup. Ask libc's locale tool with
+    # the three settings which actually determine the caller's character set.
+    env = os.environ.copy()
+    for name in ("LANG", "LC_ALL", "LC_CTYPE"):
+        value = initial_env.get(name.encode())
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = os.fsdecode(value)
+    try:
+        proc = subprocess.run(["locale", "charmap"], env=env, capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode:
+        return None
+    # Return a bounded label even if the locale utility or its input varies.
+    return {b"UTF-8": "UTF-8", b"ANSI_X3.4-1968": "ASCII", b"US-ASCII": "ASCII"}.get(
+        proc.stdout.strip().upper(), "other")
+
+
 def probe(app, host_offsets, host_resources):
     uid = os.getuid()
     try:
@@ -223,7 +244,8 @@ def probe(app, host_offsets, host_resources):
     mounts = {line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()}
     # Use the exec environment before Python's optional C-locale coercion.
     # Expose only known environment variable names.
-    names = {part.partition(b"=")[0] for part in Path("/proc/self/environ").read_bytes().split(b"\0")}
+    initial_env = dict(part.split(b"=", 1) for part in Path("/proc/self/environ").read_bytes().split(b"\0")
+                       if b"=" in part)
     offsets = [time.localtime(instant).tm_gmtoff for instant in TIME_SAMPLES]
     tmp = os.stat("/tmp")
     resources = resource_observations(tmp)
@@ -232,7 +254,8 @@ def probe(app, host_offsets, host_resources):
         "user": entry.pw_name if entry else None, "login_shell": entry.pw_shell if entry else None,
         "cwd_is_home": Path.cwd() == Path.home().resolve(),
         "tools": {name: bool(shutil.which(name)) for name in ("git", "ssh", "flatpak-spawn", "xdg-open")},
-        "env_present": sorted(name for name in ENV_NAMES if name.encode() in names),
+        "env_present": sorted(name for name in ENV_NAMES if name.encode() in initial_env),
+        "locale_charmap": exec_charmap(initial_env),
         "mountpoints": {name: name in mounts for name in MOUNT_POINTS},
         "tmp_uid": tmp.st_uid, "tmp_mode": oct(stat.S_IMODE(tmp.st_mode)),
         "nofile": list(resource.getrlimit(resource.RLIMIT_NOFILE)),
