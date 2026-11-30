@@ -23,6 +23,21 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
+## Device metadata, media and host services
+
+| Surface | Candidate policy and evox1 evidence |
+| --- | --- |
+| udev | Bind `/run/udev/data` read-only so a plugin can identify devices already visible under `/dev`. All three guests read byte-identical metadata for the host Radeon render node. The host udev control socket stays with the host device manager. |
+| Removable media | Share `/run/media` with host-to-guest mount propagation when it exists. This makes mounted volumes available to a workspace picker with the desktop user's credentials. All three candidates observed the host directory's device and inode. It contained no attached medium during the test. Configured external workspaces passed a separate GTK read/write test. |
+| Libvirt | Share `/run/libvirt` when present for clients of a system hypervisor. Session sockets in the shared user runtime are already visible. evox1 has no system libvirt runtime directory. A real VM connection requires a configured hypervisor. |
+| Journal | Bind the syslog and native journal sockets. Each guest sent a distinctly tagged message through `/dev/log` and one through the native socket, and the host retrieved both. Keep log storage on the host; host log inspection can use the host helper. |
+| systemd | The host owns service management. Plugins can contact the user manager over the shared user runtime; ChatGPT and Claude both returned active for its default target. Antigravity has no systemctl executable. The two running legacy containers and direct containers omit `/run/systemd/system`. The host system bus remains available, and system-level CLI operations can use the host helper. |
+
+Both running legacy containers shared the host machine ID. In the deployed
+direct runtimes the Antigravity file was empty, while ChatGPT and Claude
+each saw a different ID from the host. The live identity decision is pending
+because these apps already have authenticated profiles and a paired device.
+
 ## Traditional Chinese composition
 
 The evox1 GNOME desktop has both US and IBus/Chewing input sources. On an

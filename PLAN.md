@@ -50,7 +50,10 @@ desktop-user capability checks are in place.
   portal request displayed its chooser and opened the selected image.
   On tt0, all three real candidate apps committed `奧` through native
   Wayland and the desktop Hsu Bopomofo engine. evox1 has the Chewing
-  input source configured. Proxy, TLS trust and system paths remain open.
+  input source configured. Qualified host udev metadata, the media mount,
+  syslog and native journal delivery, and user-manager queries on evox1.
+  It has no mounted removable disk or system libvirt service. Machine-ID
+  policy for the paired apps and proxy/TLS qualification remain open.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the

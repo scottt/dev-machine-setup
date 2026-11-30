@@ -148,8 +148,18 @@ desktop_podman_options() {
 	if [[ -n "${DISPLAY:-}" && -d /tmp/.X11-unix ]]; then
 		desktop_options+=(--mount "type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,ro")
 	fi
-	if [[ -S /run/dbus/system_bus_socket ]]; then
-		desktop_options+=(--mount "type=bind,src=/run/dbus/system_bus_socket,dst=/run/dbus/system_bus_socket,ro")
+	for path in /run/dbus/system_bus_socket /run/systemd/journal/socket /run/systemd/journal/dev-log; do
+		if [[ -S "$path" ]]; then desktop_options+=(--volume "$path:$path:ro"); fi
+	done
+	if [[ -d /run/udev/data ]]; then
+		desktop_options+=(--volume /run/udev/data:/run/udev/data:ro)
+	fi
+	# Follow host automounts under the desktop's removable-media directory.
+	if [[ -d /run/media ]]; then
+		desktop_options+=(--volume /run/media:/run/media:rslave)
+	fi
+	if [[ -d /run/libvirt ]]; then
+		desktop_options+=(--volume /run/libvirt:/run/libvirt:ro)
 	fi
 	if [[ -f "$workspaces" ]]; then
 		while IFS= read -r path || [[ "$path" ]]; do
