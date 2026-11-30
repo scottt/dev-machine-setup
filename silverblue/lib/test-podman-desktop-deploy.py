@@ -235,7 +235,15 @@ class BrowserOpenerTests(unittest.TestCase):
                 args = ["host", "--host", "--directory=/usr", "/usr/bin/xdg-open", url]
                 self.assertEqual(self.open_url(url, chrome), args)
 
-    def open_url(self, url, chrome=True):
+    def test_shared_relative_file_uses_guest_workdir_and_graphical_session(self):
+        with tempfile.TemporaryDirectory() as work:
+            name = "fixture with spaces.txt"
+            (Path(work) / name).touch()
+            args = self.open_url(name, cwd=work, session={"XDG_CURRENT_DESKTOP": "GNOME", "WAYLAND_DISPLAY": "wayland-7"})
+            self.assertEqual(args, ["host", "--host", "--directory=/usr", "--env=WAYLAND_DISPLAY=wayland-7",
+                                    "--env=XDG_CURRENT_DESKTOP=GNOME", "/usr/bin/xdg-open", str(Path(work) / name)])
+
+    def open_url(self, url, chrome=True, cwd=None, session=None):
         with tempfile.TemporaryDirectory() as directory:
             helpers = [("flatpak-spawn", "host")]
             if chrome:
@@ -246,7 +254,8 @@ class BrowserOpenerTests(unittest.TestCase):
                 path.chmod(0o755)
             result = subprocess.run(
                 [str(LIB / "podman-desktop-xdg-open"), url],
-                env={**os.environ, "PATH": directory},
+                env={"PATH": directory, **(session or {})},
+                cwd=cwd,
                 check=True,
                 capture_output=True,
                 text=True,

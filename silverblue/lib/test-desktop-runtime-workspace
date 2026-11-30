@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Check a real GTK file chooser and the host bridge without changing host defaults.
+set -euo pipefail
+app=${1:?expected app name}
+case $app in antigravity|chatgpt|claude) ;; *) exit 2 ;; esac
+image=${2:-localhost/$app-desktop:latest}
+source "$(dirname -- "$0")/podman-desktop-runtime.sh"
+work=$(mktemp -d /tmp/desktop-workspace.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/shared"
+file="$work/shared/workspace sample.txt"
+printf 'external workspace\n' > "$file"
+printf '%s\n' "$work/shared" > "$work/workspaces"
+desktop_podman_options "" "$app"
+podman run --rm "${desktop_options[@]}" --entrypoint test "$image" ! -e "$file"
+desktop_podman_options "$work/workspaces" "$app"
+podman run --rm -i "${desktop_options[@]}" --entrypoint python3 "$image" - "$file" <<'PY'
+import ctypes as C
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+path = Path(sys.argv[1])
+gtk = C.CDLL("libgtk-3.so.0")
+gtk.gtk_file_chooser_widget_new.restype = C.c_void_p
+gtk.gtk_file_chooser_set_filename.argtypes = (C.c_void_p, C.c_char_p)
+gtk.gtk_file_chooser_get_filename.argtypes = (C.c_void_p,)
+gtk.gtk_file_chooser_get_filename.restype = C.c_char_p
+assert gtk.gtk_init_check(None, None), "GTK display connection"
+chooser = gtk.gtk_file_chooser_widget_new(0)  # GTK_FILE_CHOOSER_ACTION_OPEN
+assert gtk.gtk_file_chooser_set_filename(chooser, os.fsencode(path))
+deadline = time.monotonic() + 5
+while time.monotonic() < deadline:
+    gtk.gtk_main_iteration_do(False)
+    selection = gtk.gtk_file_chooser_get_filename(chooser)
+    if selection and Path(os.fsdecode(selection)) == path:
+        break
+    time.sleep(0.01)
+else:
+    raise RuntimeError("GTK did not select the configured external workspace file")
+assert path.read_bytes() == b"external workspace\n"
+path.write_text("written from GTK-selected workspace\n")
+host_read = subprocess.check_output(["flatpak-spawn", "--host", "--directory=/usr", "/usr/bin/cat", str(path)])
+assert host_read == path.read_bytes()
+print("GTK selected the workspace file, and the host read the guest write")
+PY

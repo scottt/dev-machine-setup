@@ -8,7 +8,17 @@ if [ "$#" -eq 1 ]; then
                 exec google-chrome-stable "$1"
             fi
             ;;
+        /*) ;;
+        *)
+            # HostCommand starts in /usr. Preserve a guest-relative workspace path.
+            if [ -e "$1" ]; then set -- "$PWD/$1"; fi
+            ;;
     esac
 fi
 
-exec flatpak-spawn --host --directory=/usr /usr/bin/xdg-open "$@"
+set -- /usr/bin/xdg-open "$@"
+# The host helper may predate the current graphical session.
+if [ -n "${XDG_CURRENT_DESKTOP:-}" ]; then set -- "--env=XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP" "$@"; fi
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then set -- "--env=WAYLAND_DISPLAY=$WAYLAND_DISPLAY" "$@"; fi
+if [ -n "${DISPLAY:-}" ]; then set -- "--env=DISPLAY=$DISPLAY" "$@"; fi
+exec flatpak-spawn --host --directory=/usr "$@"

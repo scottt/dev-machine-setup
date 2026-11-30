@@ -18,6 +18,7 @@ app_icon="antigravity"
 app_icon_size=512
 app_icon_path="/usr/share/icons/hicolor/512x512/apps/antigravity.png"
 app_entry="/usr/local/bin/antigravity-gui"
+app_host_browser=yes
 app_guest_check="grep -q DEVSETUP_DIRECT_PODMAN /usr/local/bin/xdg-open && command -v flatpak-spawn >/dev/null"
 app_desktop_template="antigravity-gui.desktop"
 app_desktop_id="antigravity-antigravity-gui"

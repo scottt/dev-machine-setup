@@ -44,6 +44,10 @@ desktop-user capability checks are in place.
   All three apps rendered their first-run screens on tt0's isolated GNOME
   display and reused their disposable profiles across an image replacement.
   Screenshots and persisted Electron profile markers verified the result.
+  All three evox1 guests selected an external workspace file through GTK,
+  wrote it and read it back via the host. The headless host viewer opened
+  all three relative file paths with the revised opener. A real OpenFile
+  portal request displayed its chooser and opened the selected image.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the
