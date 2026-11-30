@@ -122,6 +122,8 @@ class LifecycleTests(unittest.TestCase):
 set -eu
 case "$*" in
   "image inspect localhost/chatgpt-desktop:latest"|"image inspect localhost/claude-desktop:latest"|"image inspect localhost/antigravity-desktop:latest") echo image ;;
+  "image inspect localhost/headless-codex:candidate"|"image inspect localhost/headless-claude:candidate") echo candidate ;;
+  "image inspect --format {{.Id}} localhost/headless-codex:candidate") printf '%064d\\n' 2 ;;
   "image inspect --format {{.Id}} localhost/chatgpt-desktop:latest"|"image inspect --format {{.Id}} localhost/claude-desktop:latest") printf '%064d\\n' 1 ;;
   "save "*) echo archive ;;
   *) exit 99 ;;
@@ -132,7 +134,10 @@ esac
                 ("podman image inspect localhost/chatgpt-desktop:latest", "image"),
                 ("podman image inspect localhost/claude-desktop:latest", "image"),
                 ("podman image inspect localhost/antigravity-desktop:latest", "image"),
+                ("podman image inspect localhost/headless-codex:candidate", "candidate"),
+                ("podman image inspect localhost/headless-claude:candidate", "candidate"),
                 (f"podman save {1:064d}", "archive"),
+                (f"podman save {2:064d}", "archive"),
             ]:
                 with self.subTest(command=command):
                     result = subprocess.run(
@@ -143,6 +148,14 @@ esac
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout.strip(), expected)
+            for command in ("podman image inspect localhost/headless-codex:unqualified",
+                            f"podman save {3:064d}"):
+                result = subprocess.run(
+                    ["bash", str(LIB / "distrobox-app-serve")],
+                    env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
+                         "SSH_ORIGINAL_COMMAND": command}, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 1)
 
 
 if __name__ == "__main__":

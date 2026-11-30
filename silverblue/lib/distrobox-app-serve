@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# SSH forced command for machines that copy the desktop-app images from this one
+# SSH forced command for machines that copy desktop or CLI images from this one
 # with `<app>-install --from <this host>`. In this host's ~/.ssh/authorized_keys:
 #
 #   restrict,command="/path/to/silverblue/lib/distrobox-app-serve" ssh-ed25519 AAAA... user@client
@@ -14,7 +14,8 @@
 
 set -euo pipefail
 
-images=(localhost/chatgpt-desktop:latest localhost/claude-desktop:latest localhost/antigravity-desktop:latest)
+images=(localhost/chatgpt-desktop:latest localhost/claude-desktop:latest localhost/antigravity-desktop:latest
+	localhost/headless-codex:candidate localhost/headless-claude:candidate)
 
 deny() {
 	printf 'distrobox-app-serve: not allowed: %s\n' "${SSH_ORIGINAL_COMMAND:-(interactive login)}" >&2

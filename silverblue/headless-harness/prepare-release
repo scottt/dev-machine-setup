@@ -100,6 +100,8 @@ def prepare(app, root):
         image_id = info["Id"].removeprefix("sha256:")
         path = Path(subprocess.check_output([package, "stage", app, image_id], text=True).strip())
         qualify(app, path / "bin" / app, work)
+        # Only qualified images are visible to clients following the candidate tag.
+        subprocess.run(["podman", "tag", image_id, f"localhost/headless-{app}:candidate"], check=True)
         record = {**release, "imageId": image_id}
         if record != last_candidate:
             pending = work / "candidate.json"

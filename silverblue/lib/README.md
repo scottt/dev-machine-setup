@@ -118,8 +118,8 @@ the same daily schedule, so a client can be up to ~2 days behind upstream.
 
 The timer runs unattended, so it needs a key without a passphrase. Use a
 dedicated one that tt0 restricts to `distrobox-app-serve`. That key can then
-only inspect the two app images and download their current IDs — no shell, no
-port forwarding, nothing else.
+inspect the three desktop image tags and the two qualified harness CLI
+candidate tags, and download images matching their current IDs.
 
 1. On the client, create the key and an SSH host alias for it:
 
