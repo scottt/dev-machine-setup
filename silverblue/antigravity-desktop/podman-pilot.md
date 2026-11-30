@@ -1,4 +1,4 @@
-# Antigravity direct Podman pilot on evox1
+# Antigravity direct Podman pilot on the desktop
 
 The pilot used the existing Antigravity profile and a separate
 `localhost/antigravity-desktop:podman-pilot` image tag. The Distrobox
@@ -19,15 +19,15 @@ in the Antigravity README.
   and Antigravity started both `agy-dispatch` and `live-mcp` inside it.
   The new sidecar launch did not log the temp-root error.
 - The edge handoff table advanced from zero to two accepted Antigravity
-  handoffs. Both keys matched accepted offers on `tt0`. One was sent
+  handoffs. Both keys matched accepted offers on the server. One was sent
   through Codex and one through Antigravity, both from the enrolled
-  `tt0` machine.
+  server.
 - Reopening the running app through `--open` returned successfully.
   The pilot reached the host's Firefox association through the
   host-execution helper, saw the session's Wayland socket, and opened
   a playback stream through the host audio service without sending
   audio. The image had no standalone Chrome or Chromium package.
-- A separate deployment trial on `evox1` used two local Podman images
+- A separate deployment trial on the desktop used two local Podman images
   with different IDs. Both activated offline, the exported desktop file
   passed `desktop-file-validate`, and rollback restored the first ID.
   The update predicate skipped the rejected ID. The live profile and
@@ -37,7 +37,7 @@ in the Antigravity README.
   desktop entry delivered a synthetic `antigravity://` URI to the running
   pilot.
 - The installed desktop entry started the `antigravity-desktop-gui`
-  container using the image copied through `tt0-images` and kept the
+  container using the image copied through `image-source` and kept the
   existing `antigravity://` association. The launcher stays active while
   Podman runs so the launch scope does not stop the app.
 - Opening a synthetic URI through the registered host association sent

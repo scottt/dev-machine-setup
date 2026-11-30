@@ -97,18 +97,18 @@ class LifecycleTests(unittest.TestCase):
 
     def test_remote_build_without_any_remote_container_commands(self):
         self.assertEqual(
-            self.run_mode("--build", "--from", "tt0-images", RUNNING="yes", CONTAINER_IMAGE=""),
+            self.run_mode("--build", "--from", "image-source", RUNNING="yes", CONTAINER_IMAGE=""),
             ["copy", "cleanup"],
         )
 
     def test_remote_install_without_any_remote_container_commands(self):
         self.assertEqual(
-            self.run_mode("--from", "tt0-images"), ["copy", "cleanup", "deploy", "timer"]
+            self.run_mode("--from", "image-source"), ["copy", "cleanup", "deploy", "timer"]
         )
 
     def test_invalid_combinations_have_no_side_effects(self):
         for args in [
-            ["--build", "--deploy"], ["--deploy", "--from", "tt0-images"],
+            ["--build", "--deploy"], ["--deploy", "--from", "image-source"],
             ["--build", "--force"], ["--if-newer", "--force"],
             ["--build", "--no-timer"], ["--from"],
         ]:

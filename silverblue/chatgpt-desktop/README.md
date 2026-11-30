@@ -228,12 +228,12 @@ See [distrobox#358](https://github.com/89luca89/distrobox/issues/358).
 
 ## Other machines on the LAN
 
-Other machines can copy the image from tt0 over SSH instead of building it:
-`./chatgpt-desktop-install --from tt0-images`. See
+Other machines can copy the image from the build host over SSH instead of building it:
+`./chatgpt-desktop-install --from image-source`. See
 [`../lib/README.md`](../lib/README.md#copying-the-images-to-other-machines-on-the-lan)
 for the one-time SSH key setup.
-Only the built image must exist on tt0; it does not need to be deployed there.
-Use `--build --from tt0-images` to copy without deploying locally, then
+Only the built image must exist on the build host; it does not need to be deployed there.
+Use `--build --from image-source` to copy without deploying locally, then
 `--deploy` when ready.
 
 ## Alternative to watch: Universal Blue Homebrew cask

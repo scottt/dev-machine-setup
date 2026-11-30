@@ -1,12 +1,12 @@
-# Desktop runtime compatibility on evox1
+# Desktop runtime compatibility
 
-The [evox1 baseline](desktop-runtime-baselines/evox1.json) records all three
+The [desktop baseline](desktop-runtime-baselines/desktop.json) records all three
 direct Podman apps and their Distrobox counterparts before retirement.
 It includes live Distrobox exec observations for Antigravity and ChatGPT,
 and creation settings and filesystem evidence for the stopped Claude container.
 
 On 2026-12-01, after all three Distrobox containers were removed, a fresh
-capture from evox1's graphical user session passed `desktop-runtime-audit check`
+capture from the desktop's graphical user session passed `desktop-runtime-audit check`
 against that baseline (exit 0). Antigravity, ChatGPT and Claude each passed
 all 14 direct Podman capability checks, with zero observation drift and zero
 incomplete checks. The audit recognized all three legacy containers as absent.
@@ -18,23 +18,23 @@ incomplete checks. The audit recognized all three legacy containers as absent.
 | IPC and shared memory | **Matched by request.** Both use host IPC. | Host IPC is set in all six definitions. Disposable direct runs used the host `/dev/shm` inode. |
 | Resource limits | **Matched.** Set an unlimited container PID limit, subject to ancestor and kernel limits. | Every live direct container and both running legacy containers report `pids.max=max`. The previous direct cap was 2,048. |
 | Rootless confinement, devices and groups | **Matched by request.** Both run rootless with privileged device visibility. Direct Podman seeds host supplementary groups explicitly. | All three live app PIDs had the host UID/GID and supplementary groups. Radeon Vulkan, AV1, OpenCL and TPM-backed ChatGPT pairing passed. Distrobox also has optional proprietary NVIDIA library integration. There is no direct equivalent configured, and NVIDIA was outside the Radeon test. |
-| Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, desktop removable media, an explicit list of other external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. All three candidate GTK file choosers selected a configured external workspace file on evox1; the negative control hid the same file. |
-| User name, shell and working directory | **Host account, canonical home CWD.** Resolve the mapped UID to the deployment user and carry the supported host shell. Distrobox can also translate a caller’s external CWD. | All three live apps resolve the account as `scottt` with Bash. The disposable shell and SSH child checks passed. See account qualification below. |
-| Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The post-rollout baseline records all three live apps passing the font probes. The desktop user visually confirmed the Submit glyph in the updated Antigravity permission prompt on evox1. |
+| Home, workspace paths and `/tmp` | **Intentional.** Use the canonical shared home and runtime paths, desktop removable media, an explicit list of other external workspaces, and a private root-owned sticky `/tmp`. Distrobox shares host `/tmp` and exposes the host root at `/run/host`. | All three direct containers had UID 0 and mode 1777 on `/tmp`. The Antigravity trusted-path check and messaging handoff passed. The shared per-app `TMPDIR` supports the tray. All three candidate GTK file choosers selected a configured external workspace file on the desktop; the negative control hid the same file. |
+| User name, shell and working directory | **Host account, canonical home CWD.** Resolve the mapped UID to the deployment user and carry the supported host shell. Distrobox can also translate a caller’s external CWD. | All three live apps resolve the host login name and Bash shell. The disposable shell and SSH child checks passed. See account qualification below. |
+| Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three deployed app images matched the host’s system font file list and rendered the three glyph samples. The post-rollout baseline records all three live apps passing the font probes. The desktop user visually confirmed the Submit glyph in the updated Antigravity permission prompt on the desktop. |
 | Themes, icons and cursors | **Host artwork plus packaged app assets.** Preserve lookup order and make host themes, icons and cursors available to the native toolkit. | All three images passed external GTK CSS, hicolor fallback, packaged icon and Xcursor selection checks. The live launchers carry the qualified mounts. |
-| SSH agent and environment forwarding | **Scoped forwarding.** Share the host agent and desktop settings, retain image-native executables, and preserve configured XDG lookup order. | All three direct apps passed the agent protocol check. Antigravity restored its connection to tt0. Both Fedora apps have Git and SSH. Both Claude images lack Git in the inspected locations. The Claude package declares no Git dependency and the image provides OpenSSH. |
+| SSH agent and environment forwarding | **Scoped forwarding.** Share the host agent and desktop settings, retain image-native executables, and preserve configured XDG lookup order. | All three direct apps passed the agent protocol check. Antigravity restored its connection to the build host. Both Fedora apps have Git and SSH. Both Claude images lack Git in the inspected locations. The Claude package declares no Git dependency and the image provides OpenSSH. |
 | Locale, timezone, input and network settings | **Use session regional settings, native Wayland input, host proxies and the host public TLS bundle.** | All three live checks matched en_US.UTF-8 and UTC+8 in winter and summer. The mixed locale, Chewing and loopback proxy/TLS exercises are recorded below. |
 | Host helpers and UI integration | **Intentional replacement.** Use the app-specific desktop entry and a host browser helper instead of Distrobox export and its general host-exec wrapper. | The live host resolves `antigravity:`, `claude:`, and `codex:` to their packaged desktop entries. Restart and sign-in tests covered the live URI flow. Session bus, audio and keyring were checked previously. The candidate opener and the host OpenFile portal passed separate real-viewer tests. See the workspace qualification below. |
-| Other host integration | **Explicit host resources.** Bind host identity, device metadata, media and log sockets. Use the host services for management. | The legacy and direct system-path policies, tests and hardware availability are itemized below. Both guest machine-ID paths in each live container resolve to evox1’s file. |
-| Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
+| Other host integration | **Explicit host resources.** Bind host identity, device metadata, media and log sockets. Use the host services for management. | The legacy and direct system-path policies, tests and hardware availability are itemized below. Both guest machine-ID paths in each live container resolve to the desktop’s file. |
+| Hostname, networking, UTS, cgroups and root filesystem | **Matched on the desktop.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
-## Activated deployment on evox1, 2026-11-30
+## Activated deployment on the desktop, 2026-11-30
 
 All three apps exited through tray Quit, restarted once through their normal
 launcher, and registered their tray items again. Running, pinned and latest
-image IDs agree with tt0: Antigravity `00cc5ec06a23`, ChatGPT `a2d2f8ff617b`
+image IDs agree with the build host: Antigravity `00cc5ec06a23`, ChatGPT `a2d2f8ff617b`
 and Claude `29210fc0de29`. The installed runtime and shared opener match
-this repository. The evox1 Antigravity installer also retains its preexisting
+this repository. The desktop’s Antigravity installer also retains its preexisting
 legacy desktop-icon customization. All three user update timers are scheduled.
 
 Two byte-identical captures from the graphical user manager passed all 14
@@ -46,16 +46,16 @@ new checks. The host and retained legacy entries also gained named paths and
 new reference results. The two running legacy exec contexts retained their
 original CA sets and locale behavior. They share the host's system machine
 ID but do not provide the two direct-style file binds. The stopped legacy
-Claude supplied configured observations. [Reviewed live baseline](desktop-runtime-baselines/evox1.json)
+Claude supplied configured observations. [Reviewed live baseline](desktop-runtime-baselines/desktop.json)
 
 After the machine-ID change, Claude reported a logged-in, authenticated
-session. Antigravity restored its SSH connection to tt0 and ChatGPT resumed
-its tt0 SSH app-server session. The same runtime launcher also resolved
-tt0's own machine ID in a disposable test there.
+session. Antigravity restored its SSH connection to the build host and ChatGPT resumed
+its SSH app-server session. The same runtime launcher also resolved
+the build host’s own machine ID in a disposable test there.
 
 ChatGPT rediscovered its one paired Remote Control host at startup with
 auto-connect off. On November 30 the desktop user opened an existing
-**tt0R** conversation on evox1. The same paired route entered
+conversation over Remote Control on the desktop. The same paired route entered
 `connecting` at 11:18:31 Taipei time, reported `connected` with no error
 at 11:18:37, and logged a thread resume at 11:18:54. The user confirmed
 the conversation loaded. This verifies the existing pairing survived the
@@ -63,7 +63,7 @@ switch to the host machine ID.
 
 ## Host proxy and public TLS trust
 
-The evox1 desktop uses GNOME proxy mode `none` and has one administrator
+The desktop uses GNOME proxy mode `none` and has one administrator
 CA in its Fedora trust store. The host TLS bundle contained 147 certificates.
 The previously deployed Fedora guests had 118 and Ubuntu had 120. Both
 running legacy Fedora guests also had a different bundle from the host.
@@ -72,7 +72,7 @@ On Silverblue, the launcher exposes the generated public CA store and its
 native certificate directories read-only so Fedora and Ubuntu resolve their
 normal bundle paths. Explicit session CA files for OpenSSL, curl, Requests
 and Node can also live outside the shared home. The launcher preserves
-Podman's proxy forwarding. On evox1 a loopback HTTP proxy received a request
+Podman's proxy forwarding. On the desktop a loopback HTTP proxy received a request
 for a reserved `.invalid` hostname, and the `no_proxy` control went direct.
 Each candidate matched the host bundle, rejected an untrusted local HTTPS
 server, then accepted it with the selected fixture certificate in both curl
@@ -83,11 +83,11 @@ covers system PEM consumers. [Controlled network test](test-desktop-runtime-netw
 
 ## Device metadata, media and host services
 
-| Surface | Candidate policy and evox1 evidence |
+| Surface | Candidate policy and desktop evidence |
 | --- | --- |
 | udev | Bind `/run/udev/data` read-only so a plugin can identify devices already visible under `/dev`. All three guests read byte-identical metadata for the host Radeon render node. The host udev control socket stays with the host device manager. |
 | Removable media | Share `/run/media` with host-to-guest mount propagation when it exists. This makes mounted volumes available to a workspace picker with the desktop user's credentials. All three candidates observed the host directory's device and inode. It contained no attached medium during the test. Configured external workspaces passed a separate GTK read/write test. |
-| Libvirt | Share `/run/libvirt` when present for clients of a system hypervisor. Session sockets in the shared user runtime are already visible. evox1 has no system libvirt runtime directory. A real VM connection requires a configured hypervisor. |
+| Libvirt | Share `/run/libvirt` when present for clients of a system hypervisor. Session sockets in the shared user runtime are already visible. The desktop has no system libvirt runtime directory. A real VM connection requires a configured hypervisor. |
 | Journal | Bind the syslog and native journal sockets. Each guest sent a distinctly tagged message through `/dev/log` and one through the native socket, and the host retrieved both. Keep log storage on the host; host log inspection can use the host helper. |
 | systemd | The host owns service management. Plugins can contact the user manager over the shared user runtime; ChatGPT and Claude both returned active for its default target. Antigravity has no systemctl executable. The two running legacy containers and direct containers omit `/run/systemd/system`. The host system bus remains available, and system-level CLI operations can use the host helper. |
 
@@ -98,14 +98,14 @@ the deployment host's stable ID for all three. The launcher reads the
 first initialized ID from the launching host's standard system or legacy
 D-Bus file and binds that file read-only at both guest lookup paths.
 With no initialized host ID it leaves the image defaults in effect. On
-evox1 all three candidates passed the inode comparison and the native
+the desktop, all three candidates passed the inode comparison and the native
 libdbus lookup, including Ubuntu's distinct legacy file. The inventory
 never records the ID. This policy takes effect when a container starts.
 
 ## Traditional Chinese composition
 
-The evox1 GNOME desktop has both US and IBus/Chewing input sources. On an
-isolated tt0 GNOME Wayland display, all three packaged applications
+The GNOME desktop has both US and IBus/Chewing input sources. On an
+isolated GNOME Wayland display on the build host, all three packaged applications
 committed **奧** with the host Chewing engine in the user's Hsu keyboard
 layout. The compositor delivered physical-key equivalents `w 9 6 j Return`.
 Antigravity and ChatGPT used their normal Wayland IME flags. Their temporary
@@ -117,13 +117,13 @@ verified the composed character. Every app used a disposable profile.
 
 ## External workspace, host viewer and portal
 
-On evox1 all three candidates hid the test file with an empty workspace
+On the desktop, all three candidates hid the test file with an empty workspace
 list. With the external directory configured, GTK 3 selected a filename
 containing spaces. The guest updated it and the host helper read the same
 bytes. The GTK widget ran without presenting a dialog on the user's desktop.
 [Workspace capability test](test-desktop-runtime-workspace)
 
-On tt0's headless GNOME session the old helper started the host command
+On the build host's headless GNOME session the old helper started the host command
 in `/usr`, losing the guest CWD for relative files. The host Flatpak helper
 also predated the graphical session and supplied no display or desktop
 variables. The direct opener now resolves existing relative paths in the
@@ -137,21 +137,21 @@ workspaces. Guest-private paths have no corresponding host pathname.
 
 ## Disposable profiles and image upgrades
 
-On tt0's headless GNOME display, each production app entry point opened
+On the build host's headless GNOME display, each production app entry point opened
 its welcome or sign-in screen in a disposable home. After the test replaced
 the container with the candidate image, a second screenshot showed the same
 screen and Electron retained its original profile installation timestamp.
 The image pairs were Antigravity `9295f4161e76 → 00cc5ec06a23`, ChatGPT
 `629ba039a7cf → a2d2f8ff617b` and Claude `d4f36431b924 → 29210fc0de29`.
 These are packaging upgrades of the same app releases. Previous fresh
-sign-ins on evox1 covered the authenticated path. The headless run used
+sign-ins on the desktop covered the authenticated path. The headless run used
 temporary profile paths and required no account credentials. Allow the
 renderer to settle before reviewing the screenshot; the first mapped window
 can still be blank. [Repeatable upgrade test](test-desktop-runtime-profile-upgrade)
 
 ## Account, command and artwork qualification
 
-The evox1 desktop account is `scottt` with home `/var/home/scottt` and
+The desktop account has a canonical home under `/var/home` and uses
 `/bin/bash`. Both running legacy accounts use the equivalent `/usr/bin/bash`.
 With keep-id alone, the Fedora images synthesized `/bin/sh` and Ubuntu's
 stock UID 1000 entry won the lookup, returning `ubuntu` and `/home/ubuntu`.
@@ -176,7 +176,7 @@ and image requires an explicit workspace mount to be readable; selecting an
 XDG path alone does not import an external tree. Cursor libraries receive a
 separate XCURSOR_PATH with the corresponding host artwork.
 
-On evox1, GTK 3 loaded a distinctive CSS rule from an external host theme,
+On the desktop, GTK 3 loaded a distinctive CSS rule from an external host theme,
 resolved an SVG through hicolor fallback, and found the packaged app icon.
 LibXcursor loaded a uniquely named host cursor. All three images passed.
 The first Ubuntu candidate lacked the GdkPixbuf SVG loader; adding native
@@ -185,7 +185,7 @@ for all three settings. [Repeatable toolkit test](test-desktop-runtime-assets)
 
 ## Regional settings and PID qualification
 
-The graphical user manager on evox1 exported `LANG=en_US.UTF-8`. The two
+The graphical user manager on the desktop exported `LANG=en_US.UTF-8`. The two
 Fedora images already contained the compiled locales. The deployed Ubuntu
 Claude image provided only C, C.utf8 and POSIX. Both retained running
 Distrobox containers reported UTC+8 and a local cgroup `pids.max` of `max`;
@@ -194,7 +194,7 @@ the three direct containers reported UTC and 2048.
 The deployed launcher sets Podman's local timezone and unlimited container
 PID limit, and passes the graphical session's locale variables, including
 individual category overrides. Claude packages Ubuntu's native `locales-all`.
-All three disposable candidates on evox1 matched the host's UTC+8 offsets
+All three disposable candidates on the desktop matched the host's UTC+8 offsets
 in January and July, resolved its locale with UTF-8 encoding, and reported
 `max` at the root of their private cgroup namespaces. A separate command
 successfully selected `zh_TW.UTF-8` for LC_TIME while retaining the session
@@ -217,14 +217,14 @@ Proprietary NVIDIA driver integration needs matching userspace libraries,
 such as those injected through NVIDIA CDI. A specific device bind is
 sufficient for TPM access when the host permissions already allow it.
 
-Disposable shell probes using the three existing app images on `tt0`
+Disposable shell probes using the three existing app images on the server
 confirmed the host PID and IPC namespace IDs and the same `/dev/shm`
 and TPM device inodes. The probes ran as UID 1000 and saw the same TPM
-permission restriction. The same probes on `evox1` confirmed shared PID,
+permission restriction. The same probes on the desktop confirmed shared PID,
 IPC, and `/dev/shm`, plus read/write permission on `/dev/dri/renderD128`
 and `/dev/kfd` in all three containers.
 
-The rebuilt images were deployed on `evox1`. A compute kernel ran on the
+The rebuilt images were deployed on the desktop. A compute kernel ran on the
 Radeon 890M from all three live app containers. Test images derived from
 the rebuilt Fedora and Ubuntu images rendered Wayland frames through
 RADV and encoded and decoded an AV1 clip through VA-API. Fedora's VA-API
@@ -232,14 +232,14 @@ driver did not advertise H.264 or HEVC on this test host. The three tray
 items registered and the three update services reported success. Each app
 exited through its tray Quit, Podman removed its container, and the
 captured app processes exited. Each app then reopened. Antigravity used
-the forwarded SSH agent to reconnect to `tt0`, and both `message-peer`
+the forwarded SSH agent to reconnect to the server, and both `message-peer`
 processes were running. Fontconfig selected Noto Sans CJK TC for
 Traditional Chinese in ChatGPT and Claude, and reported Bopomofo coverage
 in both images.
 
-After the desktop user granted the host TPM ACL on `evox1`, live ChatGPT
+After the user granted the desktop account TPM access, ChatGPT
 opened `/dev/tpmrm0` read/write. The desktop user then confirmed fresh
-Remote Control pairing from ChatGPT on `evox1` to Codex on `tt0`.
+Remote Control pairing from ChatGPT on the desktop to Codex on the server.
 
 ## Antigravity upstream desktop entry points
 
@@ -257,12 +257,12 @@ The IDE is a separate download. [Upstream release downloads](https://antigravity
 
 Keep the existing Linux `x-scheme-handler/antigravity` association and URL
 argument forwarding. Fresh browser sign-in already exercised this route on
-evox1. The Dock item has no equivalent public new-window argument in the
+the desktop. The Dock item has no equivalent public new-window argument in the
 inspected main entry point. An ordinary second invocation focuses or shows
 the app window. No additional file association or desktop action emerged
 from this release. [Linux desktop entry](../antigravity-desktop/antigravity-gui.desktop)
 
-## Pre-rollout evox1 capture, 2026-11-30
+## Pre-rollout desktop capture, 2026-11-30
 
 Two independent captures from the graphical user manager were byte-identical.
 The saved observation covers three running direct apps, two running legacy
@@ -290,7 +290,7 @@ The collector identified all three direct Electron main processes. Their
 therefore marks their environment as unobserved. Configured environment names
 and exec environment names remain available independently.
 
-## Post-rollout evox1 baseline, 2026-11-30
+## Post-rollout desktop baseline, 2026-11-30
 
 Two independent captures were byte-identical. The running direct image IDs
 were Antigravity `00cc5ec06a23`, ChatGPT `a2d2f8ff617b` and Claude
@@ -319,7 +319,7 @@ paths. When the host cache is absent it masks the old image indexes with
 empty tmpfs mounts. `notmpcopyup` keeps those mounts, missing host font
 directories and the per-instance writable cache empty at container creation.
 
-On evox1, `/usr/share/fonts` existed and `/usr/local/share/fonts` was absent.
+On the desktop, `/usr/share/fonts` existed and `/usr/local/share/fonts` was absent.
 Disposable Antigravity, ChatGPT and Claude containers each enumerated the same
 232 distinct system font files as the host and rendered Return symbols,
 Traditional Chinese and Bopomofo. Removing the font mounts from the same
@@ -327,26 +327,26 @@ Antigravity image lost all three samples. The existing ChatGPT and Claude
 images still contained enough fonts to pass the negative control. Their
 build recipes now leave the additional CJK font packages to the host.
 
-On evox1, the installed launcher’s mounts were verified using disposable
+On the desktop, the installed launcher’s mounts were verified using disposable
 containers from the three deployed images. All three saw both system cache
 locations as read-only. Enumerating the same 232 host font files produced
 one private index with the host cache and 30 when the test hid it. Asking
 Fontconfig to index a new temporary directory produced an additional index
 in the private writable cache in all three apps.
 
-A subsequent build on tt0 put each package install’s Fontconfig cache on a
+A subsequent build on the build host put each package install’s Fontconfig cache on a
 temporary build mount. Inspection of every stored layer found zero Fontconfig
 index files in all three rebuilt images. The previous images contained 6
 (Antigravity), 11 (ChatGPT) and 6 (Claude). Each rebuilt image enumerated the
-same 250 system font files as tt0 and rendered all three glyph samples.
+same 250 system font files as the build host and rendered all three glyph samples.
 
 Matching files establishes font availability. Family selection and appearance
 also depend on Fontconfig rules, language preferences and Electron rendering.
 
 ## Recreate a Distrobox for comparison
 
-The legacy Antigravity, ChatGPT and Claude containers were removed from tt0
-and evox1 on 2026-12-01. The [evox1 baseline](desktop-runtime-baselines/evox1.json)
+The legacy Antigravity, ChatGPT and Claude containers were removed from both the server
+and the desktop on 2026-12-01. The [desktop baseline](desktop-runtime-baselines/desktop.json)
 preserves the original observations. If a direct Podman app develops a bug,
 recreate just its Distrobox on the affected host using the **same deployed
 image**. This lets you compare the two runtimes at the same app version.
@@ -368,7 +368,7 @@ the same desktop session. Both runtimes use the host user's profile.
 ## Running the compatibility checks
 
 Run the audit on the desktop host after changing a launcher, image, Podman,
-Distrobox or the desktop session. From the repository root on evox1, use the
+Distrobox or the desktop session. From the repository root on the desktop, use the
 graphical user's systemd manager so an SSH shell and a local terminal supply
 the same host reference environment.
 
@@ -378,7 +378,7 @@ current=$(mktemp)
 systemd-run --user --quiet --wait --pipe /usr/bin/python3 \
     "$lib/desktop-runtime-audit" capture --output "$current"
 "$lib/desktop-runtime-audit" compare "$current"
-"$lib/desktop-runtime-audit" check "$lib/desktop-runtime-baselines/evox1.json" "$current"
+"$lib/desktop-runtime-audit" check "$lib/desktop-runtime-baselines/desktop.json" "$current"
 ```
 
 `compare` prints the Distrobox-to-direct differences from one capture.

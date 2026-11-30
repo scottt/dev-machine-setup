@@ -43,4 +43,4 @@ in `${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/antigravity-desktop/
 The launcher binds each user-owned workspace at its canonical path. Home
 and the desktop session runtime directory are already available.
 
-[Pilot evidence on evox1](podman-pilot.md)
+[Pilot evidence on the desktop](podman-pilot.md)

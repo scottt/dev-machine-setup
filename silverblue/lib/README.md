@@ -27,7 +27,7 @@ directory separate from the system fonts.
 Package installs run with the system Fontconfig cache directory on a temporary
 build mount. This lets RPM and Debian package hooks generate indexes without
 storing them in an application layer. The upstream Fedora Toolbox 44 and Ubuntu
-24.04 base images checked on tt0 contained no indexes. Check the base again
+24.04 base images checked on the build host contained no indexes. Check the base again
 when changing it, since a later build mount cannot remove data from a base layer.
 
 At launch, Fontconfig uses the image's libraries and matching rules with the
@@ -82,7 +82,7 @@ timer. This combined mode also requires `--force` to close a running app.
 `--no-timer` skips timer installation for the combined mode.
 
 Existing timers still run `--if-newer`: build/copy if needed, then deploy when
-the app is closed. A manual `--build` does not disable those timers. To keep tt0
+the app is closed. A manual `--build` does not disable those timers. To keep the build host
 strictly build-only, disable any previously installed timers there:
 
 ```bash
@@ -91,65 +91,64 @@ systemctl --user disable --now chatgpt-desktop-update.timer claude-desktop-updat
 
 ## Copying the images to other machines on the LAN
 
-One machine (tt0) builds the images; the others copy them from it over SSH
+One machine builds the images; the others copy them from it over SSH
 instead of building their own:
 
-    ssh tt0 podman save <image-id> | podman load
+    ssh image-source podman save <image-id> | podman load
 
-On tt0, run the two `--build` commands above. Clients read the tagged image,
-not the deployed container: tt0 can keep running an older image or have no
+On the build host, run the two `--build` commands above. Clients read the tagged image,
+not the deployed container: the build host can keep running an older image or have no
 container at all. A successful build is immediately available to clients.
 
 There's no registry or TLS to set up, and nothing is published anywhere: the
 images contain proprietary apps (Claude Desktop, ChatGPT, Google Chrome) and
 must stay on our own machines.
 
-The image is requested by ID rather than tag, so a rebuild on tt0 can't swap it
+The image is requested by ID rather than tag, so a rebuild on the build host can't swap it
 mid-copy, and the client checks the ID it loaded. The ID is a digest of the
 image config, which in turn pins every layer's digest.
 
 The client's update timer runs `<app>-install --if-newer --from <host>` once a
-day. It compares its image ID with tt0's (one `podman image inspect` over SSH),
+day. It compares its image ID with the build host’s (one `podman image inspect` over SSH),
 copies on a mismatch, and installs the new image like a local build would —
-deferred while the app is running. tt0's own timer picks up upstream releases on
+deferred while the app is running. The build host’s timer picks up upstream releases on
 the same daily schedule, so a client can be up to ~2 days behind upstream.
 
 ### Setup on a client
 
 The timer runs unattended, so it needs a key without a passphrase. Use a
-dedicated one that tt0 restricts to `distrobox-app-serve`. That key can then
+dedicated one that the build host restricts to `distrobox-app-serve`. That key can then
 inspect the three desktop image tags and the two qualified harness CLI
 candidate tags, and download images matching their current IDs.
 
-1. On the client, create the key and an SSH host alias for it:
+1. On the client, create a key and an SSH alias. Substitute the build host’s address and login account in the example.
 
    ```bash
    ssh-keygen -t ed25519 -N '' -C "$(hostname) desktop-app images" \
-       -f ~/.ssh/id_ed25519_tt0_images
+       -f ~/.ssh/id_ed25519_image_source
    cat >>~/.ssh/config <<'EOF'
 
-   Host tt0-images
-       HostName tt0
-       User scottt
-       IdentityFile ~/.ssh/id_ed25519_tt0_images
+   Host image-source
+       HostName builder.example.net
+       User YOUR_BUILD_ACCOUNT
+       IdentityFile ~/.ssh/id_ed25519_image_source
        IdentitiesOnly yes
    EOF
    ```
 
-2. On tt0, append the public key to `~/.ssh/authorized_keys` with the forced
-   command:
+2. On the build host, append the public key to `~/.ssh/authorized_keys`. Set the forced command to the absolute path of the script in your checkout.
 
    ```
-   restrict,command="/var/home/scottt/work/dev-machine-setup/silverblue/lib/distrobox-app-serve" ssh-ed25519 AAAA... <client> desktop-app images
+   restrict,command="/absolute/path/to/dev-machine-setup/silverblue/lib/distrobox-app-serve" ssh-ed25519 AAAA... <client> desktop-app images
    ```
 
-3. On the client, connect once interactively to accept tt0's host key (the
+3. On the client, connect once interactively to accept the build host’s SSH key (the
    timer uses `BatchMode`, so it can't answer that prompt), then install:
 
    ```bash
-   ssh tt0-images podman image inspect localhost/claude-desktop:latest >/dev/null
-   ./claude-desktop/claude-desktop-install --from tt0-images
-   ./chatgpt-desktop/chatgpt-desktop-install --from tt0-images
+   ssh image-source podman image inspect localhost/claude-desktop:latest >/dev/null
+   ./claude-desktop/claude-desktop-install --from image-source
+   ./chatgpt-desktop/chatgpt-desktop-install --from image-source
    ```
 
 `--from` works with `--build`, `--check`, `--if-newer`, the combined install
@@ -157,7 +156,7 @@ candidate tags, and download images matching their current IDs.
 now and deploy later on a client:
 
 ```bash
-./chatgpt-desktop/chatgpt-desktop-install --build --from tt0-images
+./chatgpt-desktop/chatgpt-desktop-install --build --from image-source
 ./chatgpt-desktop/chatgpt-desktop-install --deploy
 ```
 

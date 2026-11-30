@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a native Linux x64 Codex CLI and primary-runtime pairing on tt0."""
+"""Run a native Linux x64 Codex CLI and primary-runtime pairing."""
 import argparse
 from datetime import datetime, timezone
 import fcntl

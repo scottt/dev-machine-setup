@@ -3,7 +3,7 @@
 ## Goal
 
 Replace Distrobox with a shared rootless Podman launcher for Antigravity,
-ChatGPT, and Claude on Silverblue. Pilot Antigravity on `evox1` and prove
+ChatGPT, and Claude on Silverblue. Pilot Antigravity on the desktop and prove
 that its `message-peer` sidecar and MCP server can reach the host daemon.
 Preserve each app's packaged userspace, the ability to build or copy an
 image before deployment, and the existing installer commands and user
@@ -15,7 +15,7 @@ release available for rollback and defer concurrent version support.
 
 ## Implementation
 
-1. **Prove the mount layout on `evox1` (0.5–1 day).** Run Antigravity under
+1. **Prove the mount layout on the desktop (0.5–1 day).** Run Antigravity under
    rootless Podman with `keep-id` and host networking. Use container-owned
    ancestors and a root-owned sticky `/tmp` tmpfs. Bind the user's canonical
    home, runtime directory, and any external workspace paths in place. Check
@@ -35,7 +35,7 @@ release available for rollback and defer concurrent version support.
    for rollback. Deployment and launch must work offline from a local image.
    [Shared installer](distrobox-app.sh)
 4. **Verify Antigravity (1–1.5 days).** Check that `agy-dispatch` stays up,
-   `live-mcp` completes a handshake, and a real handoff from `tt0` advances
+   `live-mcp` completes a handshake, and a real handoff from the server advances
    the counter. Exercise browser sign-in and its return to the running
    app, Wayland, audio, offline deployment, rollback, and a timer-driven
    update. Confirm the image omits standalone Chrome.
@@ -58,7 +58,7 @@ for ChatGPT and Claude. The total is **5–8 engineering days** before the
 host-execution contingency. Record the acceptance results for each app and
 document how to deploy and roll back from a local image.
 
-## Candidate checks on tt0
+## Candidate checks on the build host
 
 These checks used separately tagged images and disposable containers. The
 installed ChatGPT and Claude launchers and timers remained on Distrobox.
@@ -69,7 +69,7 @@ installed ChatGPT and Claude launchers and timers remained on Distrobox.
   and rendered a local page with an empty profile and networking disabled.
   The packaged icon is `/usr/share/pixmaps/chatgpt.png` at 1024 × 1024.
   Use the vendor's `codex` scheme for callbacks. The test account on
-  `tt0` lacked read/write access to `/dev/tpmrm0`, so the Remote Control
+  the server lacked read/write access to `/dev/tpmrm0`, so the Remote Control
   device and pairing checks still need a host with the existing TPM grant.
   Chrome extension integration still needs a signed-in app test.
 - **Claude.** Ubuntu 24.04's `flatpak-xdg-utils` supplies the browser
@@ -80,13 +80,13 @@ installed ChatGPT and Claude launchers and timers remained on Distrobox.
   and skill file associations. The packaged 256 × 256 icon is at
   `/usr/share/icons/hicolor/256x256/apps/claude-desktop.png`.
 
-## Deployment on evox1
+## Deployment on the desktop
 
 - **Antigravity:** The pilot passed, including the user's fresh browser
   sign-in, and the normal launcher runs under direct Podman.
   [Pilot evidence](../antigravity-desktop/podman-pilot.md)
 - **Claude 6.28899.6:** The normal launcher started the image from
-  `tt0-images` under direct Podman with a failing Distrobox command on
+  `image-source` under direct Podman with a failing Distrobox command on
   the launch path. The registered `claude://` association points to
   the installed desktop entry and delivered a synthetic URI to the same
   running container. The running container found Firefox,
@@ -97,7 +97,7 @@ installed ChatGPT and Claude launchers and timers remained on Distrobox.
   signing back in through the browser worked in the direct Podman app.
 - **ChatGPT 26.1120.50957-1:** The image built with Chrome
   158.0.8127.88 and the Remote Control renderer patch, then arrived
-  on `evox1` through `tt0-images`. Its normal tray Quit action closed the
+  on the desktop through `image-source`. Its normal tray Quit action closed the
   incumbent, and the installed launcher started the direct container.
   The `codex://` association, keyring connection, audio and Wayland
   sockets, bundled Chrome executable, and normal update service passed
@@ -105,7 +105,7 @@ installed ChatGPT and Claude launchers and timers remained on Distrobox.
   which also opened a host audio playback stream without playing audio.
   The desktop user confirmed sign-out and fresh browser sign-in on the
   updated direct Podman deployment and completed the Chrome extension
-  check in the bundled Chrome on `evox1`. Remote Control pairing was
+  check in the bundled Chrome on the desktop. Remote Control pairing was
   verified during the follow-up deployment after the desktop user granted
   TPM access.
   The browser opener also routes the packaged Chrome Web Store links to
@@ -125,18 +125,18 @@ under the user's shared runtime directory. The container's root-owned
 sticky `/tmp` remains private. Antigravity gets the same compatibility
 fix on its next launch.
 
-The follow-up deployment on `evox1` activated Antigravity
+The follow-up deployment on the desktop activated Antigravity
 `2.36.0-5596661662220288`, Claude `6.28899.6`, and ChatGPT
 `26.1120.50957-1` with host PID, IPC and device visibility. See the
 [runtime compatibility inventory](desktop-runtime-compatibility.md#rootless-device-access)
 for GPU, tray, font and TPM verification.
 
-All three installed update checks against `tt0-images` and command
+All three installed update checks against `image-source` and command
 invocations into the live containers passed with a host `PATH` that
-excluded Distrobox. The launch tests ran on `evox1`, which still has
+excluded Distrobox. The launch tests ran on the desktop, which still has
 Distrobox installed for the retained legacy containers.
 
-## Restore an evox1 launcher
+## Restore a desktop launcher
 
 After at least two successful direct activations, quit the app and run
 its installer with `--rollback`. The timer holds the rejected image until
@@ -144,7 +144,7 @@ another candidate arrives or an explicit deployment overrides the hold.
 
 The original Distrobox containers were retired on both hosts on 2026-12-01.
 For a runtime regression, [recreate a comparison Distrobox](desktop-runtime-compatibility.md#recreate-a-distrobox-for-comparison).
-The saved evox1 entries below document the original launcher configuration.
+The saved desktop entries below document the original launcher configuration.
 
 | App | Saved desktop entry under home | Original desktop ID |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ The saved evox1 entries below document the original launcher configuration.
 | Claude | `.claude-podman-migration.dhCRB7/legacy.desktop` | `claude-claude-gui.desktop` |
 | ChatGPT | `.chatgpt-podman-migration.slrmZP/legacy.desktop` | `chatgpt-chatgpt-gui.desktop` |
 
-## tt0 cutover, 2026-12-01
+## Build host cutover, 2026-12-01
 
 Plain `--deploy` activated the existing local images for Antigravity
 (`00cc5ec06a23`), ChatGPT (`a2d2f8ff617b`) and Claude (`29210fc0de29`)
@@ -163,4 +163,4 @@ The `antigravity`, `codex` and `claude` URI handlers kept their desktop IDs.
 
 All three local-build timers are enabled and active with `--if-newer --podman`.
 The previous Distrobox containers were stopped at cutover. Their launchers and update units
-were saved under `~/.local/state/dev-machine-setup/tt0-pre-podman.eIghGFlw/`.
+were saved under `~/.local/state/dev-machine-setup/`.

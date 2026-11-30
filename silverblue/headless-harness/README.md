@@ -1,4 +1,4 @@
-# OCI-delivered headless harnesses on tt0
+# OCI-delivered Codex and Claude CLIs
 
 The two scratch images carry upstream Linux x86-64 releases. Podman builds and
 extracts them. The executables run as the desktop user on the host, with the
@@ -6,9 +6,9 @@ usual shell, worktrees, tools, plugins, session state and credentials.
 The release image contains only the vendor payload. Codex includes its
 code-mode host, exec server, ripgrep and resources.
 
-## Scheduled packaging on tt0
+## Scheduled packaging on the build host
 
-Run `./install-update-timers` as the desktop user on tt0. It installs two
+Run `./install-update-timers` as the desktop user on the build host. It installs two
 independent systemd user timers, enables them and runs both preparation jobs
 once. Each checks daily between 04:30 and 05:00 host time and catches up a
 missed run. Codex follows the published GitHub release for the Linux x86-64
@@ -35,15 +35,15 @@ id=$(jq -er .imageId "$candidate")
 ./harness-release activate "$app" "$id"  # explicit promotion for new CLI launches
 ```
 
-### Use tt0's releases in an interactive shell on another machine
+### Install the interactive CLIs on a client
 
-On tt0, the preparation job tags each successfully qualified release as
+The build host tags each qualified release as
 `localhost/headless-<app>:candidate`. An edge machine can follow these tags
-independently of the versions selected for tt0's shell and services. On
-evox1, use the same restricted SSH alias as the desktop image timers:
+independently of the build host’s active shell and service releases. Use the
+client’s restricted SSH alias for the build host (here, `image-source`).
 
 ```bash
-./install-update-timers --from tt0-images
+./install-update-timers --from image-source
 systemctl --user list-timers 'harness-cli-sync@*.timer'
 journalctl --user -u harness-cli-sync@codex.service -u harness-cli-sync@claude.service
 ```
@@ -61,6 +61,15 @@ or the equivalent Claude unit. If another installer owns `~/.local/bin/codex`
 or `claude`, preserve its launcher before first activation. The job refuses
 to overwrite an unrelated launcher. [SSH image host setup](../lib/README.md#setup-on-a-client)
 
+If Codex's standalone installer keeps reclaiming `~/.local/bin/codex`, check
+`~/.codex/app-server-daemon/app-server-updater.stderr.log` for scheduled
+installer runs. On clients that take their CLI updates from the OCI timer,
+set `updater.autoUpdateEnabled` to `false` in the daemon's `settings.json`,
+preserving the other settings. Codex 0.172.0's running updater reads that
+preference at its next scheduled check and exits. The expected CLI symlink
+points to `~/.local/share/headless-harness/codex/launch`.
+[Codex daemon update settings](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server-daemon/README.md)
+
 ### Desktop and headless version dependencies
 
 The desktop and headless releases have separate version numbers. We found
@@ -70,16 +79,16 @@ connection that will actually use the executable.
 
 For example, on 2026-11-30 the packaged ChatGPT RPM `26.1120.50957-1`
 reported `codex-cli 0.171.0-alpha.13.2` from its bundled executable.
-The paired tt0 server was running Codex `0.172.0`. Its existing conversation
-had already resumed on evox1. That pairing is evidence for this version
+The paired server was running Codex `0.172.0`. Its existing conversation
+had already resumed on the desktop. That pairing is evidence for this version
 combination. [Desktop reconnect record](../lib/desktop-runtime-compatibility.md)
 
-| Connection from evox1 | Executable on tt0 | What to verify when either end changes |
+| Desktop connection | Executable on the agent host | What to verify when either end changes |
 | --- | --- | --- |
 | ChatGPT Desktop over SSH | Desktop starts the Codex app server using `codex` from the remote login shell's PATH. CLI activation affects the next launch. | Open a project over SSH and resume a conversation. [OpenAI SSH setup](https://learn.chatgpt.com/docs/remote-connections) |
-| ChatGPT Desktop to paired tt0R | The systemd unit pins a specific Codex release. Selecting a CLI for the shell and selecting this service release are separate operations. | Run the idle cutover below, then reopen an existing paired thread on evox1. The schema check covers method availability. The actual client exercises feature and relay compatibility. [Codex app-server protocol](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/README.md) |
+| ChatGPT Desktop over paired Remote Control | The systemd unit pins a specific Codex release. Selecting a CLI for the shell and selecting this service release are separate operations. | Run the idle cutover below, then reopen an existing paired thread on the desktop. The schema check covers method availability. The actual client exercises feature and relay compatibility. [Codex app-server protocol](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/README.md) |
 | Claude Desktop over SSH | Desktop installs its own versioned helper and CLI in `~/.claude/remote/`. A Desktop update can replace the helper on reconnect and end a running task. | Schedule Desktop upgrades around long-running Desktop-owned SSH tasks. Reconnect to a disposable SSH task to check the new build. [Anthropic SSH lifecycle](https://code.claude.com/docs/en/desktop#limits-while-desktop-is-disconnected) |
-| Claude Desktop controlling a tt0 CLI session | The packaged `claude` starts the background worker on tt0. Both clients need support for the Remote Control features in use. | Start a disposable `--bg --remote-control` session, open it on evox1 and attach to the same worker on tt0. Drain older workers before changing supervisors. [Remote Control requirements](https://code.claude.com/docs/en/remote-control#requirements) |
+| Claude Desktop controlling a remote CLI session | The packaged `claude` starts the background worker on the agent host. Both clients need support for the Remote Control features in use. | Start a disposable `--bg --remote-control` session, open it on the desktop and attach to the same worker on the agent host. Drain older workers before changing supervisors. [Remote Control requirements](https://code.claude.com/docs/en/remote-control#requirements) |
 
 ## Build, stage and activate
 
@@ -113,9 +122,9 @@ an update. [Codex releases](https://github.com/openai/codex/releases) ·
 ## The paired Codex App Server
 
 The interactive launcher and systemd's server executable are separate
-selections. The tt0 service selector expects releases under the default
+selections. The service selector expects releases under the default
 `~/.local/share` directory. The existing `codex-headless.service` and its monitor come
-from `~/work/scottt-projects/codex-headless`. Keep the same unit, account,
+from the separate `codex-headless` setup. Keep the same unit, account,
 `~/.codex`, control socket and relay enrollment. After staging, run:
 
 ```bash
@@ -127,7 +136,7 @@ running server keeps its PID and executable. At its next start the adoption
 helper will require the immutable staged executable. A shell wrapper cannot
 pass that helper's executable identity check.
 
-Run the read-only preflight from a shell on tt0. It reads the selected
+Run the read-only preflight from a shell on the agent host. It reads the selected
 release from the effective systemd unit, checks the existing relay enrollment
 and lists any threads that would block a restart.
 
@@ -144,30 +153,27 @@ running the selected release and that the relay reconnects with the original
 installation and environment IDs. Running it again skips the restart if the
 selected executable is already serving.
 
-When prompted, open an existing **tt0R** conversation in ChatGPT on evox1
+When prompted, open an existing remote conversation in ChatGPT on the desktop
 through its paired Remote Control entry and confirm its history loaded.
 Exit status 3 means the server passed but desktop confirmation is pending,
 including when running without an interactive terminal. A failed preflight
 or server check exits 1. If startup or verification fails, inspect
 `journalctl --user -u codex-headless.service` before retrying.
 To roll back the service, select the prior staged Codex ID and use the same
-idle cutover. On tt0 the base unit also pins a packaged release (Codex
+idle cutover. On the agent host, the base unit also pins a packaged release (Codex
 `0.172.0` when the Homebrew casks were retired). Removing the selector
 drop-in and reloading systemd restores that base selection for the next start.
 The standalone `qualify.py` test resolves the current packaged CLI to its
 release executable and starts a separate user unit with an isolated Codex home.
 
-On 2026-12-01 the Codex and Claude Code Homebrew casks were removed from
-tt0 and evox1. The isolated qualification passed with a 150-second client
-disconnect. The production server kept its PID and connected relay enrollment,
-and all five previously loaded threads remained readable. Claude's supervisor
-kept its PID and the CLI listed the same eleven session IDs. After removal,
-the user opened an existing tt0R conversation in ChatGPT Desktop on evox1 and
-confirmed its history loaded through the existing pairing.
+After the Homebrew casks were removed on 2026-12-01, an isolated qualification
+passed with the client disconnected for 150 seconds. Existing Codex threads
+remained readable and Claude retained its supervisor and session IDs. ChatGPT
+Desktop loaded an existing conversation through its original pairing.
 
 ## Claude background sessions and systemd
 
-On tt0, `claude-headless.service` runs `claude daemon run` as the login
+On the agent host, `claude-headless.service` runs `claude daemon run` as the login
 user. After activating the packaged Claude CLI, install and start the unit:
 
 ```bash
@@ -179,19 +185,18 @@ systemctl --user status claude-headless.service
 The installer checks that Claude reports the unit's MainPID and a reachable
 control socket. It can be rerun while the unit is serving jobs. If an
 on-demand supervisor already owns the profile, drain its jobs before stopping
-it and rerunning the installer. User lingering is enabled on tt0, so the
+it and rerunning the installer. User lingering is enabled on the agent host, so the
 enabled unit starts at boot and stays available after logout.
 
 Start jobs with `claude --bg` as usual. Remote Control is enabled per session,
-for example with `claude --bg --remote-control "tt0 project"`. Desktop-managed
+for example with `claude --bg --remote-control "remote project"`. Desktop-managed
 SSH sessions use Desktop's own helper. The update timer stages candidates.
 To upgrade the service, drain active jobs, activate the new CLI release and
 run `systemctl --user restart claude-headless.service`. Every service start,
 including crash recovery, uses the CLI release selected at that time. Retain
 older releases while their workers are alive.
 
-On 2026-11-30, the following test ran against the staged Claude Code 2.1.332
-on tt0. Each case ran `claude daemon run` in a fresh systemd user unit with
+On 2026-11-30 the agent host ran the following test against staged Claude Code 2.1.332. Each case ran `claude daemon run` in a fresh systemd user unit with
 `Restart=on-failure`, and started both a `claude --bg --exec` shell job
 and a `claude --bg` agent. The agent held an in-flight model request on a
 local fixture using a disposable home and synthetic key.

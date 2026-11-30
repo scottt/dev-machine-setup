@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Select the next executable for tt0's existing adopting systemd unit.
+# Select the next executable for the existing Codex App Server unit.
 set -euo pipefail
 id=${1:-}
 [[ $# == 1 && $id =~ ^[a-f0-9]{64}$ ]] || { echo 'usage: select-codex-service STAGED_CODEX_IMAGE_ID' >&2; exit 2; }
