@@ -118,6 +118,23 @@ install.
 - Quick Entry global hotkey works on X11; on native Wayland it needs the
   desktop's GlobalShortcuts portal.
 
+## Proposed SSH actions for Remote Control sessions
+
+Two possible Claude Desktop mods would let us work from evox1 while Claude
+runs on tt0. Revisit each proposal when Anthropic ships an equivalent action.
+
+1. **Start a CLI-attachable session over SSH.** From Desktop, choose an SSH
+   host and project directory. Launch `claude --bg --remote-control "session name"`
+   there using the [packaged host CLI](../headless-harness/README.md), then open
+   that conversation in Desktop. The remote CLI supervisor keeps the session
+   running after SSH disconnects. Keep the returned session ID so a terminal
+   on the host can join the same worker with `claude attach <id>`.
+2. **Open an SSH shell from a Remote Control conversation.** From the open
+   conversation in Desktop, open a terminal on evox1 connected to the session's
+   host, with the shell in its project directory or active worktree. For
+   sessions started outside Desktop, an open design question is how to map
+   the conversation to the user's SSH host alias and remote directory.
+
 ## Other machines on the LAN
 
 Other machines can copy the image from tt0 over SSH instead of building it:
