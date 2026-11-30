@@ -23,6 +23,40 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
+## Account, command and artwork qualification
+
+The evox1 desktop account is `scottt` with home `/var/home/scottt` and
+`/bin/bash`. Both running legacy accounts use the equivalent `/usr/bin/bash`.
+With keep-id alone, the Fedora images synthesized `/bin/sh` and Ubuntu's
+stock UID 1000 entry won the lookup, returning `ubuntu` and `/home/ubuntu`.
+Specifying a Podman passwd entry alone reproduced the Ubuntu collision.
+
+The candidate makes the mapped user's login name, home, working directory
+and shell consistent for NSS and environment lookups. Ubuntu's unused stock
+UID 1000 owned only its skeleton home, so the image removes that account.
+The launcher preserves Bash and sh login paths, using packaged Bash when the
+host shell is outside that supported set. Each image keeps its own executable
+PATH and native dependencies. All three candidates resolved the desktop
+account and found SSH in a shell child. Antigravity's actual Electron binary
+also spawned that shell and OpenSSH. The other two vendors disable Electron's
+RunAsNode fuse; their shell tests used the desktop-UID probe.
+
+The graphical manager's XDG data path includes Flatpak exports followed by
+the system paths. The launcher preserves that order and puts read-only views
+of each host icon/theme directory ahead of the corresponding image directory.
+The image retains its schemas and application assets. It forwards XDG config
+and per-user data settings. Ordinary config or data outside the shared home
+and image requires an explicit workspace mount to be readable; selecting an
+XDG path alone does not import an external tree. Cursor libraries receive a
+separate XCURSOR_PATH with the corresponding host artwork.
+
+On evox1, GTK 3 loaded a distinctive CSS rule from an external host theme,
+resolved an SVG through hicolor fallback, and found the packaged app icon.
+LibXcursor loaded a uniquely named host cursor. All three images passed.
+The first Ubuntu candidate lacked the GdkPixbuf SVG loader; adding native
+`librsvg2-common` fixed the failed lookup. The deployed desktop uses Adwaita
+for all three settings. [Repeatable toolkit test](test-desktop-runtime-assets)
+
 ## Regional settings and PID qualification
 
 The graphical user manager on evox1 exported `LANG=en_US.UTF-8`. The two

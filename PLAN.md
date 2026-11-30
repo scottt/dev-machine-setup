@@ -29,7 +29,11 @@ desktop-user capability checks are in place.
   name, shell, numeric IDs, CWD, app-spawned commands and XDG lookup paths.
   Exercise a host theme, icon fallback and cursor through toolkit lookups.
   Record a rationale for each deliberate difference and fix regressions.
-  Keep Claude's Git availability an observation.
+  Keep Claude's Git availability an observation. Qualified the account and
+  GTK/Xcursor fixes on evox1, including the packaged icons and an actual
+  Electron-spawned shell in Antigravity. Claude candidate `29210fc0de29`
+  includes both regional support and the Ubuntu SVG loader. Live rollout
+  and inventory dispositions after activation remain pending.
 - [ ] **Exercise the remaining desktop integrations.** Verify an external
   workspace through a plugin or file picker, portal and host file opening,
   Traditional Chinese input through the desktop IME, and a clean-profile

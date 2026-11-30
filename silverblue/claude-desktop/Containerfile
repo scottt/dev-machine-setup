@@ -49,7 +49,7 @@ ARG DEPS_MONTH
 RUN --mount=type=tmpfs,target=/var/cache/fontconfig \
     test -n "$DEPS_MONTH" \
  && apt-get update \
- && apt-get install -y --no-install-recommends locales-all libpulse0 flatpak-xdg-utils openssh-client \
+ && apt-get install -y --no-install-recommends locales-all librsvg2-common libpulse0 flatpak-xdg-utils openssh-client \
       libgl1-mesa-dri libva2 libvulkan1 mesa-opencl-icd mesa-va-drivers mesa-vulkan-drivers \
       $(apt-get install -s --no-install-recommends claude-desktop \
       | awk '$1 == "Inst" && $2 != "claude-desktop" { print $2 }') \
@@ -66,3 +66,7 @@ RUN --mount=type=tmpfs,target=/var/cache/fontconfig \
  && apt-get update \
  && apt-get install -y --no-install-recommends "claude-desktop=${CLAUDE_VERSION}" \
  && rm -rf /var/lib/apt/lists/*
+
+# keep-id only synthesizes a passwd entry if the desktop UID is available.
+# Ubuntu's stock login owns only its skeleton home in this packaging image.
+RUN if [ "$(id -u ubuntu 2>/dev/null)" = 1000 ]; then userdel -r ubuntu; fi

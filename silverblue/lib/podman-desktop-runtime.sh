@@ -38,8 +38,51 @@ desktop_fontconfig_cache_options() {
 	done
 }
 
+# Layer host artwork into toolkit search paths while keeping packaged schemas,
+# desktop entries and the app's own hicolor icons available from the image.
+desktop_asset_options() {
+	local home="$1" source destination asset prefix i
+	local -a sources search=() cursors=()
+	local -A icon_mounts=()
+	IFS=: read -r -a sources <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+	for i in "${!sources[@]}"; do
+		source=${sources[i]%/}
+		[[ "$source" == /* ]] || continue
+		destination="/run/devsetup-desktop-assets/data-$i"
+		prefix=''
+		for asset in icons themes; do
+			if [[ -d "$source/$asset" && "$source/" != "$home/"* ]]; then
+				desktop_options+=(--volume "$source/$asset:$destination/$asset:ro")
+				prefix="$destination"
+				if [[ "$asset" == icons ]]; then icon_mounts["$source/icons"]="$destination/icons"; fi
+			fi
+		done
+		if [[ -n "$prefix" ]]; then search+=("$prefix"); fi
+		search+=("$source")
+	done
+	# libXcursor uses its own path, independent of XDG_DATA_DIRS.
+	IFS=: read -r -a sources <<< "${XCURSOR_PATH:-${XDG_DATA_HOME:-$home/.local/share}/icons:$home/.icons:/usr/share/icons:/usr/share/pixmaps}"
+	for i in "${!sources[@]}"; do
+		source=${sources[i]%/}
+		source=${source/#\~\//$home/}
+		[[ "$source" == /* ]] || continue
+		if [[ -n "${icon_mounts[$source]:-}" ]]; then
+			cursors+=("${icon_mounts[$source]}")
+		elif [[ -d "$source" && "$source/" != "$home/"* ]]; then
+			destination="/run/devsetup-desktop-assets/cursor-$i"
+			desktop_options+=(--volume "$source:$destination:ro")
+			cursors+=("$destination")
+		fi
+		cursors+=("$source")
+	done
+	local IFS=:
+	desktop_options+=(--env "XDG_DATA_DIRS=${search[*]}" --env "XCURSOR_PATH=${cursors[*]}"
+		--env XDG_CONFIG_DIRS --env XDG_DATA_HOME --env XDG_CONFIG_HOME
+		--env GTK_THEME --env XCURSOR_THEME --env XCURSOR_SIZE)
+}
+
 desktop_podman_options() {
-	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache
+	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache login shell
 	home="$(realpath -e -- "$HOME")" || return
 	runtime="$(realpath -e -- "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}")" || return
 	if [[ "$(stat -c %u -- "$home")" != "$(id -u)" ||
@@ -48,10 +91,19 @@ desktop_podman_options() {
 		return 1
 	fi
 	desktop_runtime_dir="$runtime"
+	login="$(id -un)" || return
+	shell="$(getent passwd "$(id -u)" | cut -d: -f7)" || return
+	# These Bourne shells are present in all three packaged userspaces.
+	case "$shell" in
+		/bin/bash|/usr/bin/bash|/bin/sh|/usr/bin/sh) ;;
+		*) shell=/bin/bash ;;
+	esac
 
 	desktop_options=(
 		--pull=never --userns=keep-id --network=host --pid=host --ipc=host
 		--pids-limit=-1 --tz=local
+		--passwd-entry "$login:x:\$UID:\$GID::$home:$shell"
+		--env "USER=$login" --env "LOGNAME=$login" --env "SHELL=$shell"
 		# Match Distrobox and Toolbx device visibility while retaining the
 		# desktop user's host UID and supplementary groups.
 		--privileged --group-add keep-groups --volume /dev:/dev:rslave
@@ -71,6 +123,7 @@ desktop_podman_options() {
 		--env XDG_CURRENT_DESKTOP --env XDG_SESSION_TYPE
 	)
 	desktop_ssh_agent_options "$runtime"
+	desktop_asset_options "$home"
 	# System fonts belong to the desktop host. An absent host directory must
 	# also hide any distribution fonts installed there by the image.
 	for path in /usr/share/fonts /usr/local/share/fonts; do

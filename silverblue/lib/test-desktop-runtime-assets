@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Qualify desktop UID and toolkit lookups in a disposable app container.
+set -euo pipefail
+lib=$(cd -- "$(dirname -- "$0")" && pwd)
+source "$lib/podman-desktop-runtime.sh"
+app=${1:?expected app name}
+case $app in antigravity|chatgpt|claude) ;; *) exit 2 ;; esac
+image=${2:-localhost/$app-desktop:latest}
+work=$(mktemp -d /tmp/desktop-artwork.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+share="$work/share"
+mkdir -p "$share"/{themes/DevsetupFixture/gtk-3.0,icons/hicolor/scalable/apps,icons/DevsetupFixture/cursors}
+printf '* { color: rgb(11, 22, 33); }\n' > "$share/themes/DevsetupFixture/gtk-3.0/gtk.css"
+cp /usr/share/icons/hicolor/index.theme "$share/icons/hicolor/index.theme"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>\n' \
+    > "$share/icons/hicolor/scalable/apps/devsetup-fixture.svg"
+cp /usr/share/icons/Adwaita/cursors/left_ptr "$share/icons/DevsetupFixture/cursors/devsetup-fixture"
+
+export XDG_DATA_DIRS="$share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XCURSOR_PATH="$share/icons:${XCURSOR_PATH:-/usr/share/icons}"
+desktop_podman_options "" "$app"
+podman run --rm -i "${desktop_options[@]}" --entrypoint python3 "$image" - "$(id -un)" "$app" <<'PY'
+import ctypes as C
+import os
+from pathlib import Path
+import pwd
+import subprocess
+import sys
+
+entry = pwd.getpwuid(os.getuid())
+assert entry.pw_name == os.environ["USER"] == os.environ["LOGNAME"] == sys.argv[1]
+assert Path.cwd() == Path(entry.pw_dir) == Path.home()
+assert entry.pw_shell == os.environ["SHELL"]
+subprocess.run([entry.pw_shell, "-c", 'test "$(id -un)" = "$USER" && command -v ssh'], check=True)
+
+gtk = C.CDLL("libgtk-3.so.0")
+xcursor = C.CDLL("libXcursor.so.1")
+def function(lib, name, result, *args):
+    f = getattr(lib, name)
+    f.restype = result
+    f.argtypes = args
+    return f
+
+ptr, string, integer = C.c_void_p, C.c_char_p, C.c_int
+assert function(gtk, "gtk_init_check", integer, ptr, ptr)(None, None), "GTK display connection"
+theme = function(gtk, "gtk_css_provider_get_named", ptr, string, string)(b"DevsetupFixture", None)
+css = function(gtk, "gtk_css_provider_to_string", string, ptr)(theme)
+assert b"rgb(11,22,33)" in css.replace(b" ", b""), "host theme stylesheet"
+icons = function(gtk, "gtk_icon_theme_get_default", ptr)()
+info = function(gtk, "gtk_icon_theme_lookup_icon", ptr, ptr, string, integer, integer)(icons, b"devsetup-fixture", 16, 0)
+assert info, "host hicolor fallback"
+native_icon = {"antigravity": b"antigravity", "chatgpt": b"chatgpt", "claude": b"claude-desktop"}[sys.argv[2]]
+assert gtk.gtk_icon_theme_lookup_icon(icons, native_icon, 48, 0), "packaged application icon"
+file = function(gtk, "gtk_icon_info_get_filename", string, ptr)(info)
+assert file and file.startswith(b"/run/devsetup-desktop-assets/"), file
+assert function(xcursor, "XcursorLibraryLoadImage", ptr, string, string, integer)(b"devsetup-fixture", b"DevsetupFixture", 24), "host cursor"
+print(entry.pw_name, entry.pw_dir, entry.pw_shell, "GTK theme, hicolor icon and cursor passed")
+PY
+
+# Antigravity enables Electron's RunAsNode fuse. Exercise its actual binary
+# spawning the configured login shell. ChatGPT and Claude disable this fuse.
+if [[ $app == antigravity ]]; then
+    podman run --rm "${desktop_options[@]}" --env ELECTRON_RUN_AS_NODE=1 \
+        --entrypoint /opt/antigravity/antigravity "$image" -e '
+        const child = require("node:child_process");
+        const os = require("node:os");
+        const account = os.userInfo();
+        if (account.username !== process.env.USER || account.homedir !== process.cwd()) process.exit(1);
+        child.execFileSync(account.shell, ["-c", "command -v ssh && ssh -V"], {stdio: "inherit"});
+    '
+fi
