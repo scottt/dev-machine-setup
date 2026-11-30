@@ -47,7 +47,7 @@ COPY --chmod=0644 claude-gui.desktop /usr/local/share/applications/
 ARG DEPS_MONTH
 RUN test -n "$DEPS_MONTH" \
  && apt-get update \
- && apt-get install -y --no-install-recommends libpulse0 flatpak-xdg-utils openssh-client fonts-noto-cjk \
+ && apt-get install -y --no-install-recommends libpulse0 flatpak-xdg-utils openssh-client \
       libgl1-mesa-dri libva2 libvulkan1 mesa-opencl-icd mesa-va-drivers mesa-vulkan-drivers \
       $(apt-get install -s --no-install-recommends claude-desktop \
       | awk '$1 == "Inst" && $2 != "claude-desktop" { print $2 }') \

@@ -1,28 +1,39 @@
 #!/usr/bin/env bash
-# Live qualification on a desktop host with the Antigravity image in use.
+# Compare the running app image with and without the host font policy.
 set -euo pipefail
 lib=$(cd -- "$(dirname -- "$0")" && pwd)
 source "$lib/podman-desktop-runtime.sh"
-desktop_podman_options
-image=$(podman container inspect --format '{{.Image}}' antigravity-desktop-gui)
+app=${1:-antigravity}
+case "$app" in
+    antigravity|chatgpt|claude) ;;
+    *) echo "Expected antigravity, chatgpt or claude" >&2; exit 2 ;;
+esac
+desktop_podman_options "" "$app"
+image=$(podman container inspect --format '{{.Image}}' "$app-desktop-gui")
 work=$(mktemp -d)
 container=
 cleanup() {
     if [[ -n "$container" ]]; then podman rm -f "$container" >/dev/null; fi
-    rm -f -- "$work/with.json" "$work/without.json"
+    rm -f -- "$work/with.json" "$work/without.json" "$work/host-files" "$work/app-files"
     rmdir -- "$work"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Compare Fontconfig's system font files. Multiple faces can share a file.
+system_font_files() {
+    awk '/^\/usr\/(local\/)?share\/fonts\//' | LC_ALL=C sort -u
+}
+fc-list --format '%{file}\n' | system_font_files > "$work/host-files"
+
 for variant in with without; do
     options=()
     set -- "${desktop_options[@]}"
     while (($#)); do
-        if [[ $variant == without && $1 == --volume ]]; then
+        if [[ $variant == without && ( $1 == --volume || $1 == --tmpfs ) ]]; then
             case $2 in
-                /usr/share/fonts:/usr/local/share/fonts/host-system:ro|/usr/local/share/fonts:/usr/local/share/fonts/host-local:ro)
+                /usr/share/fonts:*|/usr/local/share/fonts:*)
                     shift 2
                     continue
                     ;;
@@ -31,41 +42,41 @@ for variant in with without; do
         options+=("$1")
         shift
     done
-    # Give each candidate an empty font cache at the normal app cache location.
-    cache=$(realpath "$HOME")/.local/share/antigravity-gui-container-cache
-    container=$(podman run -d --rm "${options[@]}" --tmpfs "$cache:rw,mode=1777" \
+    container=$(podman run -d --rm "${options[@]}" \
         --entrypoint /usr/bin/sleep "$image" 600)
-    "$lib/desktop-runtime-audit" capture --app antigravity --direct-container "$container" \
+    if [[ $variant == with ]]; then
+        podman exec "$container" fc-list --format '%{file}\n' | system_font_files > "$work/app-files"
+        diff -u "$work/host-files" "$work/app-files"
+        echo "$app matched $(wc -l < "$work/host-files") host system font files"
+    fi
+    "$lib/desktop-runtime-audit" capture --app "$app" --direct-container "$container" \
         --output "$work/$variant.json"
     podman rm -f "$container" >/dev/null
     container=
 done
 
-/usr/bin/python3 - "$work" <<'PY'
+/usr/bin/python3 - "$work" "$app" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 work = Path(sys.argv[1])
 def direct(variant):
-    return json.loads((work / f"{variant}.json").read_text())["apps"]["antigravity"]["direct"]
+    return json.loads((work / f"{variant}.json").read_text())["apps"][sys.argv[2]]["direct"]
 
 with_fonts, without_fonts = direct("with"), direct("without")
-def host_font_mounts(side):
-    mounts = side["observations"]["configured"]["mounts"]
-    return sorted(m for m in mounts if m.startswith("/usr/local/share/fonts/host-"))
-
-mounted = host_font_mounts(with_fonts)
-expected = sorted(f"/usr/local/share/fonts/host-{label} <- {path} (bind ro)"
-                  for path, label in (("/usr/share/fonts", "system"), ("/usr/local/share/fonts", "local"))
-                  if Path(path).is_dir())
-if not expected:
-    print("No host font directories available for the control")
-    sys.exit(77)
-if mounted != expected or host_font_mounts(without_fonts):
-    sys.exit(f"Expected {expected} only in the positive control. Observed {mounted} with fonts "
-             f"and {host_font_mounts(without_fonts)} without fonts")
-print("Mounts removed in the negative control:", *mounted, sep="\n  ")
+paths = ("/usr/share/fonts", "/usr/local/share/fonts")
+for path in paths:
+    for side, enabled in ((with_fonts, True), (without_fonts, False)):
+        config = side["observations"]["configured"]
+        binds = [mount for mount in config["mounts"] if mount.startswith(path + " <- ")]
+        if enabled and Path(path).is_dir():
+            expected = [f"{path} <- {path} (bind ro)"]
+        else:
+            expected = []
+        if binds != expected or (path in config["tmpfs"]) != (enabled and not Path(path).is_dir()):
+            sys.exit(f"Unexpected font mounts for {path} with host policy {enabled}: {config}")
+    print(f"{path}: {'host bind' if Path(path).is_dir() else 'empty mount'} verified")
 lost = []
 for name in ("font_return", "font_bopomofo", "font_cjk"):
     positive = with_fonts["checks"][name]["status"]

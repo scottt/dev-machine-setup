@@ -32,6 +32,7 @@ SYSTEM_PATHS = set("""
 / /dev /dev/shm /tmp /tmp/.X11-unix /run/host /run/dbus/system_bus_socket
 /run/devsetup-ssh-agent /usr/local/bin/xdg-open /usr/share/fonts /usr/local/share/fonts
 /usr/local/share/fonts/host-local /usr/local/share/fonts/host-system
+/usr/lib/fontconfig/cache /var/cache/fontconfig
 /usr/share/themes /usr/share/icons /usr/local/share/themes /usr/local/share/icons /etc/localtime /run/udev
 /etc/hosts /etc/resolv.conf /etc/hostname /etc/machine-id /run/media /mnt /media
 """.split())
@@ -40,6 +41,9 @@ SYSTEM_PATHS = set("""
 def path_label(path):
     if path in SYSTEM_PATHS:
         return path
+    # On Silverblue Podman may resolve /usr/local to /var/usrlocal in a bind source.
+    if path == os.path.realpath("/usr/local/share/fonts"):
+        return "/usr/local/share/fonts"
     home = Path.home().resolve()
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     for directory, label in ((home, "$HOME"), (runtime, "$XDG_RUNTIME_DIR")):

@@ -20,7 +20,7 @@ desktop_ssh_agent_options() {
 }
 
 desktop_podman_options() {
-	local home runtime workspaces="${1:-}" path canonical
+	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache
 	home="$(realpath -e -- "$HOME")" || return
 	runtime="$(realpath -e -- "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}")" || return
 	if [[ "$(stat -c %u -- "$home")" != "$(id -u)" ||
@@ -47,13 +47,29 @@ desktop_podman_options() {
 		--env XDG_CURRENT_DESKTOP --env XDG_SESSION_TYPE
 	)
 	desktop_ssh_agent_options "$runtime"
-	# Fontconfig scans /usr/local/share/fonts recursively. Keep the image's
-	# fonts available alongside the host's system and site fonts.
-	if [[ -d /usr/share/fonts ]]; then
-		desktop_options+=(--volume /usr/share/fonts:/usr/local/share/fonts/host-system:ro)
-	fi
-	if [[ -d /usr/local/share/fonts ]]; then
-		desktop_options+=(--volume /usr/local/share/fonts:/usr/local/share/fonts/host-local:ro)
+	# System fonts belong to the desktop host. An absent host directory must
+	# also hide any distribution fonts installed there by the image.
+	for path in /usr/share/fonts /usr/local/share/fonts; do
+		if [[ -d "$path" ]]; then
+			desktop_options+=(--volume "$path:$path:ro")
+		else
+			desktop_options+=(--tmpfs "$path:ro,notmpcopyup,mode=0555")
+		fi
+	done
+	# Both Fedora and Ubuntu ship Fontconfig indexes keyed by font paths.
+	# Silverblue's zero directory mtimes can make an image index appear valid
+	# for the mounted host tree. Start each app instance with a fresh index.
+	cache="$home/.local/share/$app-gui-container-cache"
+	mkdir -p -- "$cache/fontconfig" || return
+	desktop_options+=(
+		--tmpfs /usr/lib/fontconfig/cache:ro,notmpcopyup
+		--tmpfs /var/cache/fontconfig:ro,notmpcopyup
+		--tmpfs "$cache/fontconfig:rw,notmpcopyup,mode=1777"
+		--env "XDG_CACHE_HOME=$cache"
+	)
+	if [[ -d "$home/.fontconfig" ]]; then
+		# Older Fontconfig configurations also search this legacy user cache.
+		desktop_options+=(--tmpfs "$home/.fontconfig:ro,notmpcopyup")
 	fi
 	if [[ -n "${DISPLAY:-}" && -d /tmp/.X11-unix ]]; then
 		desktop_options+=(--mount "type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,ro")

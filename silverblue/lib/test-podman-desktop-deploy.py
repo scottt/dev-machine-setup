@@ -119,7 +119,7 @@ class RuntimeOptionsTests(unittest.TestCase):
 set -euo pipefail
 source "$1"
 systemctl() { return 1; }
-desktop_podman_options
+desktop_podman_options "" example
 printf '%s\\n' "${desktop_options[@]}"
 ''',
                     "runtime-test",
@@ -136,6 +136,12 @@ printf '%s\\n' "${desktop_options[@]}"
         self.assertEqual(options[options.index("--volume") + 1], "/dev:/dev:rslave")
         self.assertEqual(options[options.index("--group-add") + 1], "keep-groups")
         self.assertFalse(any(option.startswith("--shm-size") for option in options))
+        for directory in ("/usr/share/fonts", "/usr/local/share/fonts"):
+            if Path(directory).is_dir():
+                expected = ("--volume", f"{directory}:{directory}:ro")
+            else:
+                expected = ("--tmpfs", f"{directory}:ro,notmpcopyup,mode=0555")
+            self.assertIn(expected, list(zip(options, options[1:])))
 
 
 class AgentSocketTests(unittest.TestCase):

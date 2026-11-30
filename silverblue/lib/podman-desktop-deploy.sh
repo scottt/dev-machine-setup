@@ -172,7 +172,7 @@ desktop_launch() (
 		log "quit the existing $app_name session before starting it under Podman"
 		return 1
 	fi
-	desktop_podman_options "$directory/workspaces"
+	desktop_podman_options "$directory/workspaces" "${app_id%-desktop}"
 	# Chromium publishes tray icon paths over D-Bus. GNOME must be able to
 	# read them through the session runtime mount while /tmp stays private.
 	desktop_temp="$(mktemp -d -- "$desktop_runtime_dir/$app_id.XXXXXX")"
