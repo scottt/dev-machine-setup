@@ -150,10 +150,18 @@ Exit status 3 means the server passed but desktop confirmation is pending,
 including when running without an interactive terminal. A failed preflight
 or server check exits 1. If startup or verification fails, inspect
 `journalctl --user -u codex-headless.service` before retrying.
-To roll back the service, select the prior staged
-Codex ID or remove this specific drop-in and reload to restore the base unit.
-Service restarts can interrupt turns. Keep the original Homebrew installation
-available until the old process has exited and the new pairing check passes.
+To roll back the service, select the prior staged Codex ID and use the same
+idle cutover. On tt0 the base unit also pins a packaged release (Codex
+`0.172.0` when the Homebrew casks were retired). Removing the selector
+drop-in and reloading systemd restores that base selection for the next start.
+The standalone `qualify.py` test resolves the current packaged CLI to its
+release executable and starts a separate user unit with an isolated Codex home.
+
+On 2026-12-01 the Codex and Claude Code Homebrew casks were removed from
+tt0 and evox1. The isolated qualification passed with a 150-second client
+disconnect. The production server kept its PID and connected relay enrollment,
+and all five previously loaded threads remained readable. Claude's supervisor
+kept its PID and the CLI listed the same eleven session IDs.
 
 ## Claude background sessions and systemd
 
