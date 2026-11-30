@@ -115,7 +115,7 @@ config.keys = {
   },
 } 
 
--- scottt: gnome-terminal, ptyaxis like mouse behavior including "reporting bypass modifer"
+-- gnome-terminal, ptyaxis like mouse behavior including "reporting bypass modifer"
 config.disable_default_mouse_bindings = true
 -- https://wezterm.org/config/mouse.html#configuring-mouse-assignments
 config.mouse_bindings = {
