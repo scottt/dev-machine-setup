@@ -237,7 +237,21 @@ def capture(args):
             "legacy": container_snapshot(app, app, source, offsets, resources, env_names),
             "direct": container_snapshot(args.direct_container or f"{app}-desktop-gui", app, source, offsets, resources, env_names),
         }
-    return result
+    return label_host_account(result)
+
+
+def label_host_account(snapshot):
+    """Keep UID lookup comparable across hosts and older unlabelled captures."""
+    host = snapshot["host"]["observations"]
+    account = host.get("user")
+    if account:
+        for pair in snapshot["apps"].values():
+            for side in pair.values():
+                guest = side.get("observations", {}).get("desktop_user_exec", {})
+                if guest.get("user") == account:
+                    guest["user"] = "$HOST_USER"
+        host["user"] = "$HOST_USER"
+    return snapshot
 
 
 def leaves(obj, path=""):
@@ -344,7 +358,7 @@ def read_snapshot(path):
     data = json.loads(path.read_text())
     if data["schema"] != SCHEMA or not data["apps"] or set(data["apps"]) - set(APPS):
         raise ValueError(f"unsupported snapshot: {path}")
-    return data
+    return label_host_account(data)
 
 
 def main():

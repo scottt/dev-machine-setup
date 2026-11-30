@@ -28,6 +28,10 @@ incomplete checks. The audit recognized all three legacy containers as absent.
 | Other host integration | **Explicit host resources.** Bind host identity, device metadata, media and log sockets. Use the host services for management. | The legacy and direct system-path policies, tests and hardware availability are itemized below. Both guest machine-ID paths in each live container resolve to the desktop’s file. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on the desktop.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
 
+The published baseline and new captures use `$HOST_USER` for a UID lookup that
+returns the host account name. A different image account or a failed lookup
+remains visible to the comparison. Older captures are labelled when read.
+
 ## Activated deployment on the desktop, 2026-11-30
 
 All three apps exited through tray Quit, restarted once through their normal

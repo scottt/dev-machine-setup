@@ -213,7 +213,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "scottt"
+            "user": "$HOST_USER"
           },
           "entrypoint_process": {
             "cwd": "$HOME",
@@ -388,7 +388,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "scottt"
+            "user": "$HOST_USER"
           },
           "entrypoint_process": {
             "cwd": "/",
@@ -618,7 +618,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "scottt"
+            "user": "$HOST_USER"
           },
           "entrypoint_process": {
             "cwd": "$HOME",
@@ -793,7 +793,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "scottt"
+            "user": "$HOST_USER"
           },
           "entrypoint_process": {
             "cwd": "/",
@@ -1023,7 +1023,7 @@
               "xdg-open": true
             },
             "uid": 1000,
-            "user": "scottt"
+            "user": "$HOST_USER"
           },
           "entrypoint_process": {
             "cwd": "$HOME",
@@ -1214,7 +1214,7 @@
         "xdg-open": true
       },
       "uid": 1000,
-      "user": "scottt"
+      "user": "$HOST_USER"
     }
   },
   "schema": 1,

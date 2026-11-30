@@ -159,6 +159,25 @@ class Review(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("historical reference", text)
 
+    def test_host_account_label_preserves_lookup_differences(self):
+        before = snapshot()
+        after = deepcopy(before)
+        for data, account in ((before, "first-user"), (after, "second-user")):
+            data["host"]["observations"]["user"] = account
+            for side in data["apps"]["claude"].values():
+                side["observations"]["desktop_user_exec"]["user"] = account
+        audit.label_host_account(before)
+        audit.label_host_account(after)
+        self.assertEqual(self.review(before, after)[0], 0)
+        self.assertEqual(before["host"]["observations"]["user"], "$HOST_USER")
+        obs = after["apps"]["claude"]["direct"]["observations"]["desktop_user_exec"]
+        obs["user"] = "image-user"
+        audit.label_host_account(after)
+        self.assertEqual(self.review(before, after)[0], 3)
+        self.assertEqual(obs["user"], "image-user")
+        obs["user"] = None
+        self.assertEqual(self.review(before, after)[0], 3)
+
     def test_only_changed_observations_report_sorted_drift(self):
         before = snapshot()
         after = deepcopy(before)
