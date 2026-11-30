@@ -53,7 +53,9 @@ desktop-user capability checks are in place.
   input source configured. Qualified host udev metadata, the media mount,
   syslog and native journal delivery, and user-manager queries on evox1.
   It has no mounted removable disk or system libvirt service. Machine-ID
-  policy for the paired apps and proxy/TLS qualification remain open.
+  selection for the paired apps is the host's stable identity, per the
+  desktop user. All three candidates also passed loopback proxy/bypass and
+  negative/positive TLS controls. Live rollout and session verification remain.
 - [x] **Verify the Antigravity Submit glyph in the app.** The desktop user
   visually confirmed the glyph in the updated app on evox1. For repeatable
   visual regressions, use `~/work/gnome-wayland-headless` to reproduce the

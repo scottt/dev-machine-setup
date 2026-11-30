@@ -12,6 +12,7 @@ import resource
 import shutil
 import socket
 import stat
+import ssl
 import subprocess
 import time
 
@@ -29,12 +30,15 @@ MOUNT_POINTS = (
     "/usr/local/share/fonts/host-system", "/usr/local/share/fonts/host-local",
     "/usr/local/share/themes", "/usr/local/share/icons", "/etc/localtime",
     "/usr/share/fonts", "/usr/share/themes", "/usr/share/icons",
+    "/run/udev/data", "/run/media", "/run/libvirt", "/etc/machine-id",
+    "/run/systemd/journal/socket", "/run/systemd/journal/dev-log",
+    "/etc/pki/ca-trust/extracted", "/etc/pki/tls/certs", "/etc/ssl/certs",
 )
 ENV_NAMES = (
     "LANG LANGUAGE LC_ALL LC_CTYPE LC_MESSAGES TZ DISPLAY WAYLAND_DISPLAY XAUTHORITY "
     "DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK XDG_CURRENT_DESKTOP XDG_DATA_DIRS XDG_CONFIG_DIRS "
     "XDG_SESSION_TYPE XDG_RUNTIME_DIR XDG_CACHE_HOME GTK_IM_MODULE QT_IM_MODULE XMODIFIERS "
-    "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY SSL_CERT_FILE"
+    "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY all_proxy SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE NODE_EXTRA_CA_CERTS"
 ).split()
 
 
@@ -249,6 +253,23 @@ def locale_check(signature, reference):
     return result("fail", "locale unavailable or differs from host")
 
 
+def ca_bundle_signature():
+    try:
+        ctx = ssl.create_default_context(cafile="/etc/ssl/certs/ca-certificates.crt")
+        roots = sorted(ctx.get_ca_certs(binary_form=True))
+    except (OSError, ssl.SSLError):
+        return None
+    return hashlib.sha256(b"".join(roots)).hexdigest() if roots else None
+
+
+def ca_bundle_check(actual, reference):
+    if reference is None:
+        return result("unobserved", "host public TLS bundle unavailable")
+    if actual == reference:
+        return result("pass", "OpenSSL loaded the host bundle's CA certificates")
+    return result("fail", "OpenSSL CA bundle unavailable or different from host")
+
+
 def pid_limit_check(value):
     if value is None:
         return result("unobserved", "container cgroup pids.max unavailable")
@@ -271,6 +292,7 @@ def probe(app, host_offsets, host_resources):
     offsets = [time.localtime(instant).tm_gmtoff for instant in TIME_SAMPLES]
     tmp = os.stat("/tmp")
     resources = resource_observations(tmp)
+    resources["ca_signature"] = ca_bundle_signature()
     charmap = exec_charmap(initial_env)
     resources["locale_signature"] = locale_signature(initial_env, charmap)
     # Our direct containers have private cgroup v2 namespaces.
@@ -298,6 +320,7 @@ def probe(app, host_offsets, host_resources):
         # Match it for rendering, after observing the unmodified exec env.
         os.environ["XDG_CACHE_HOME"] = str(Path.home() / ".local/share" / f"{app}-gui-container-cache")
     checks = font_checks()
+    checks["ca_bundle"] = ca_bundle_check(resources["ca_signature"], (host_resources or {}).get("ca_signature"))
     checks["locale"] = locale_check(resources["locale_signature"], (host_resources or {}).get("locale_signature"))
     checks["pid_limit"] = pid_limit_check(pid_limit) if app else result("unobserved", "host reference")
     checks["timezone"] = timezone_check(offsets, host_offsets)

@@ -33,7 +33,7 @@ class RuntimeProbeTest(unittest.TestCase):
         data = json.loads(output)
         self.assertEqual(set(data), {"checks", "observations"})
         self.assertEqual(set(data["checks"]), {"font_return", "font_bopomofo", "font_cjk", "timezone",
-                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit"})
+                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit", "ca_bundle"})
         self.assertIn("https_proxy", data["observations"]["env_present"])
         self.assertEqual(data["checks"]["ssh_agent"]["status"], "fail")
 
@@ -79,6 +79,11 @@ class RuntimeProbeTest(unittest.TestCase):
         with patch.object(probe.subprocess, "run", return_value=SimpleNamespace(returncode=0, stderr=b"invalid locale")):
             self.assertIsNone(probe.exec_charmap(base))
         self.assertEqual(probe.locale_check(None, signature)["status"], "fail")
+
+    def test_ca_bundle_requires_known_host_roots(self):
+        for actual, host, expected in (("a", "a", "pass"), ("b", "a", "fail"),
+                                       (None, "a", "fail"), (None, None, "unobserved")):
+            self.assertEqual(probe.ca_bundle_check(actual, host)["status"], expected)
 
     def test_container_pid_cap(self):
         for value, status in (("max", "pass"), ("2048", "fail"), (None, "unobserved")):

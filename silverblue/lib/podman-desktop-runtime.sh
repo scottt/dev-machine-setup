@@ -81,6 +81,28 @@ desktop_asset_options() {
 		--env GTK_THEME --env XCURSOR_THEME --env XCURSOR_SIZE)
 }
 
+# Silverblue's compatibility bundle and hashed directories link into its
+# generated system trust store. Keep those links valid in both guest distros.
+desktop_trust_options() {
+	local path variable file
+	if [[ -r /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem ]]; then
+		for path in /etc/pki/ca-trust/extracted /etc/pki/tls/certs /etc/ssl/certs; do
+			if [[ -d "$path" ]]; then desktop_options+=(--volume "$path:$path:ro"); fi
+		done
+	fi
+	# A desktop session can explicitly select a different CA file. Its path
+	# may live outside the shared home and workspace mounts.
+	for variable in SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE NODE_EXTRA_CA_CERTS; do
+		file=${!variable:-}
+		if [[ -f "$file" && -r "$file" && "$file" != *,* ]]; then
+			path="/run/devsetup-ca/$variable"
+			desktop_options+=(--mount "type=bind,src=$(realpath -e -- "$file"),dst=$path,ro" --env "$variable=$path")
+		elif [[ -v $variable ]]; then
+			desktop_options+=(--env "$variable")
+		fi
+	done
+}
+
 desktop_podman_options() {
 	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache login shell
 	home="$(realpath -e -- "$HOME")" || return
@@ -100,7 +122,7 @@ desktop_podman_options() {
 	esac
 
 	desktop_options=(
-		--pull=never --userns=keep-id --network=host --pid=host --ipc=host
+		--pull=never --http-proxy=true --userns=keep-id --network=host --pid=host --ipc=host
 		--pids-limit=-1 --tz=local
 		--passwd-entry "$login:x:\$UID:\$GID::$home:$shell"
 		--env "USER=$login" --env "LOGNAME=$login" --env "SHELL=$shell"
@@ -124,6 +146,7 @@ desktop_podman_options() {
 	)
 	desktop_ssh_agent_options "$runtime"
 	desktop_asset_options "$home"
+	desktop_trust_options
 	# System fonts belong to the desktop host. An absent host directory must
 	# also hide any distribution fonts installed there by the image.
 	for path in /usr/share/fonts /usr/local/share/fonts; do

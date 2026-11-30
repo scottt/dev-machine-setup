@@ -17,7 +17,7 @@ APPS = ("antigravity", "chatgpt", "claude")
 BACKENDS = ("legacy", "direct")
 PROBE = Path(__file__).with_name("desktop-runtime-probe.py")
 CHECKS = {"font_return", "font_bopomofo", "font_cjk", "ssh_agent", "timezone",
-          "private_tmp", "session_bus", "wayland", "gpu", "tpm", "locale", "pid_limit"}
+          "private_tmp", "session_bus", "wayland", "gpu", "tpm", "locale", "pid_limit", "ca_bundle"}
 SCOPES = ("configured", "entrypoint_process", "app_process", "desktop_user_exec")
 ELECTRON_NAMES = {
     "antigravity": {"antigravity"},
@@ -37,6 +37,9 @@ SYSTEM_PATHS = set("""
 /etc/hosts /etc/resolv.conf /etc/hostname /etc/machine-id /run/media /mnt /media
 /run/udev/data /run/libvirt /run/systemd/journal /run/systemd/journal/socket /run/systemd/journal/dev-log
 /run/systemd/system /var/log/journal /run/log/journal
+/etc/pki/ca-trust/extracted /etc/pki/tls/certs /etc/ssl/certs
+/run/devsetup-ca/SSL_CERT_FILE /run/devsetup-ca/CURL_CA_BUNDLE
+/run/devsetup-ca/REQUESTS_CA_BUNDLE /run/devsetup-ca/NODE_EXTRA_CA_CERTS
 """.split())
 
 

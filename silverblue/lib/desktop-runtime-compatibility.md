@@ -18,10 +18,30 @@ configuration and package evidence. Live Claude Distrobox behavior was unavailab
 | Fonts | **Host is authoritative.** Bind both standard system font directories at their host paths when present and mask missing directories. Preserve app-bundled fonts and isolate Fontconfig caches. | Disposable runs from all three evox1 app images matched the host’s system font file list and rendered the three glyph samples. The post-rollout baseline records all three live apps passing the font probes. The desktop user visually confirmed the Submit glyph in the updated Antigravity permission prompt on evox1. |
 | Themes, icons and cursors | **Unaccepted drift.** Distrobox maps host theme and icon directories. Direct launch has no equivalent mounts. | Confirmed in both running legacy containers and the direct mount checks. App tray assets work via the shared runtime directory. That only verifies each app's own tray icon. Host icon fallbacks, cursor themes, and custom GTK themes remain unverified. |
 | SSH agent and environment forwarding | **Mixed.** The scoped environment and explicit sockets are intentional. Missing SSH agent access was a regression and was fixed. | All three direct containers expose an SSH agent socket. Live Antigravity connected to `tt0` using it. Distrobox reconstructs PATH and XDG search lists. Direct launch uses image PATH and standard search defaults unless configured. Both Fedora apps found Git and SSH. Direct Claude found SSH. Git was absent from the standard binary directories in legacy Claude and from direct Claude’s exec PATH. Claude’s 6.28899.6 Debian package declares no Git dependency, and the image explicitly installs the recommended `openssh-client`. Track Git as an observation. The XDG search-path differences remain open. |
-| Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. On tt0 all three candidate apps committed Traditional Chinese with the host Chewing engine. evox1 has Chewing configured. Host proxy environment and trust-store equivalence were not tested. |
+| Locale, timezone, input and network settings | **Unaccepted drift.** Distrobox configures the host locale and integrates `/etc/localtime`. Direct launch does neither. | Host locale was `en_US.UTF-8` and timezone was Asia/Taipei. All three direct exec probes reported an unset `LANG`, POSIX categories, and UTC. Both running legacy containers reported Taipei time. On tt0 all three candidate apps committed Traditional Chinese with the host Chewing engine. evox1 has Chewing configured. See the host proxy and TLS qualification below. |
 | Host helpers and UI integration | **Intentional replacement.** Use the app-specific desktop entry and a host browser helper instead of Distrobox export and its general host-exec wrapper. | The live host resolves `antigravity:`, `claude:`, and `codex:` to their packaged desktop entries. Restart and sign-in tests covered the live URI flow. Session bus, audio and keyring were checked previously. The candidate opener and the host OpenFile portal passed separate real-viewer tests. See the workspace qualification below. |
 | Other host integration | **Mixed.** Direct launch deliberately favors explicit mounts over importing the host root. Individual effects of omitted Distrobox init mounts have not all been accepted. | Distrobox init also includes machine identity and selected system paths for removable media, udev, libvirt, journald, and systemd state. The direct launcher shares the user runtime, system bus socket, and devices. Test affected workflows before treating these individual omissions as deliberate. |
 | Hostname, networking, UTS, cgroups and root filesystem | **Matched on evox1.** | The original comparison found matching hostnames. The follow-up confirmed host networking, private UTS and cgroup namespaces, and writable root filesystems in all six definitions. |
+
+## Host proxy and public TLS trust
+
+The evox1 desktop uses GNOME proxy mode `none` and has one administrator
+CA in its Fedora trust store. The host TLS bundle contained 147 certificates.
+The previously deployed Fedora guests had 118 and Ubuntu had 120. Both
+running legacy Fedora guests also had a different bundle from the host.
+
+On Silverblue, the launcher exposes the generated public CA store and its
+native certificate directories read-only so Fedora and Ubuntu resolve their
+normal bundle paths. Explicit session CA files for OpenSSL, curl, Requests
+and Node can also live outside the shared home. The launcher preserves
+Podman's proxy forwarding. On evox1 a loopback HTTP proxy received a request
+for a reserved `.invalid` hostname, and the `no_proxy` control went direct.
+Each candidate matched the host bundle, rejected an untrusted local HTTPS
+server, then accepted it with the selected fixture certificate in both curl
+and Python. The recurring audit compares the CA set actually loaded from
+the standard bundle by OpenSSL. Application-specific trust databases,
+Chromium policy and certificate pinning remain vendor behavior; this probe
+covers system PEM consumers. [Controlled network test](test-desktop-runtime-network)
 
 ## Device metadata, media and host services
 
