@@ -24,9 +24,16 @@ in an app-owned resource directory and register it for that app as needed.
 Add a packaging-supplied font only for a documented app requirement, in a
 directory separate from the system fonts.
 
-Fontconfig runs with the image's libraries and matching rules. The launcher
-hides its prebuilt image indexes and gives each app container a fresh writable
-Fontconfig cache. Other data in the app's cache persists between launches.
+Package installs run with the system Fontconfig cache directory on a temporary
+build mount. This lets RPM and Debian package hooks generate indexes without
+storing them in an application layer. The upstream Fedora Toolbox 44 and Ubuntu
+24.04 base images checked on tt0 contained no indexes. Check the base again
+when changing it, since a later build mount cannot remove data from a base layer.
+
+At launch, Fontconfig uses the image's libraries and matching rules with the
+host fonts. The launcher masks system cache directories, including any indexes
+in older images, and gives each app container a fresh writable Fontconfig
+cache. Other data in the app's cache persists between launches.
 The [runtime inventory](desktop-runtime-compatibility.md#system-font-qualification)
 records the same-path and rendering tests.
 

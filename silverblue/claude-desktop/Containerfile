@@ -3,7 +3,8 @@
 # into an Ubuntu OCI image and run it from a Distrobox on Silverblue.
 FROM ubuntu:24.04
 
-RUN apt-get update \
+RUN --mount=type=tmpfs,target=/var/cache/fontconfig \
+    apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates python-is-python3 \
  && curl -fsSLo /usr/share/keyrings/claude-desktop-archive-keyring.asc \
       https://downloads.claude.ai/claude-desktop/key.asc \
@@ -45,7 +46,8 @@ COPY --chmod=0644 claude-gui.desktop /usr/local/share/applications/
 # back to ALSA, which has no route out of the container, and dictation fails
 # with "Your microphone isn't available". See DICTATION-NOTES.md.
 ARG DEPS_MONTH
-RUN test -n "$DEPS_MONTH" \
+RUN --mount=type=tmpfs,target=/var/cache/fontconfig \
+    test -n "$DEPS_MONTH" \
  && apt-get update \
  && apt-get install -y --no-install-recommends libpulse0 flatpak-xdg-utils openssh-client \
       libgl1-mesa-dri libva2 libvulkan1 mesa-opencl-icd mesa-va-drivers mesa-vulkan-drivers \
@@ -59,7 +61,8 @@ RUN test -n "$DEPS_MONTH" \
 # new release always gets installed. The repo keeps old versions, so any
 # version from its Packages index can be pinned.
 ARG CLAUDE_VERSION
-RUN test -n "$CLAUDE_VERSION" \
+RUN --mount=type=tmpfs,target=/var/cache/fontconfig \
+    test -n "$CLAUDE_VERSION" \
  && apt-get update \
  && apt-get install -y --no-install-recommends "claude-desktop=${CLAUDE_VERSION}" \
  && rm -rf /var/lib/apt/lists/*

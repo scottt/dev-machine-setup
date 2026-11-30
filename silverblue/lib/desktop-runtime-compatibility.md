@@ -123,6 +123,12 @@ Antigravity image lost all three samples. The existing ChatGPT and Claude
 images still contained enough fonts to pass the negative control. Their
 build recipes now leave the additional CJK font packages to the host.
 
+A subsequent build on tt0 put each package install’s Fontconfig cache on a
+temporary build mount. Inspection of every stored layer found zero Fontconfig
+index files in all three rebuilt images. The previous images contained 6
+(Antigravity), 11 (ChatGPT) and 6 (Claude). Each rebuilt image enumerated the
+same 250 system font files as tt0 and rendered all three glyph samples.
+
 Matching files establishes font availability. Family selection and appearance
 also depend on Fontconfig rules, language preferences and Electron rendering.
 

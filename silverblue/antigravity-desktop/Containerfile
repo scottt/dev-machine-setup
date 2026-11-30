@@ -5,6 +5,7 @@ ARG FEDORA_VER
 # Keep these runtime libraries in a separate layer from the versioned app.
 ARG DEPS_MONTH
 RUN --mount=type=cache,id=f${FEDORA_VER},target=/var/cache/libdnf5 \
+    --mount=type=tmpfs,target=/usr/lib/fontconfig/cache \
     test -n "$DEPS_MONTH" \
  && dnf5 install -y --refresh --setopt=install_weak_deps=False \
       alsa-lib at-spi2-atk ca-certificates cups-libs curl desktop-file-utils \
