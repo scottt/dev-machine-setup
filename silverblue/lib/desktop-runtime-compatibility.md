@@ -1,10 +1,15 @@
 # Desktop runtime compatibility on evox1
 
-The current evox1 baseline covers three running direct Podman apps and
-three retained Distrobox definitions. Antigravity and ChatGPT have live
-legacy exec evidence. Claude's stopped legacy container supplies creation
-settings and retained filesystem evidence. Historical observations below
-identify the baseline or candidate they describe.
+The [evox1 baseline](desktop-runtime-baselines/evox1.json) records all three
+direct Podman apps and their Distrobox counterparts before retirement.
+It includes live Distrobox exec observations for Antigravity and ChatGPT,
+and creation settings and filesystem evidence for the stopped Claude container.
+
+On 2026-12-01, after all three Distrobox containers were removed, a fresh
+capture from evox1's graphical user session passed `desktop-runtime-audit check`
+against that baseline (exit 0). Antigravity, ChatGPT and Claude each passed
+all 14 direct Podman capability checks, with zero observation drift and zero
+incomplete checks. The audit recognized all three legacy containers as absent.
 
 | Surface | Disposition | Evidence and remaining verification |
 | --- | --- | --- |
