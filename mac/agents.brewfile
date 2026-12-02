@@ -1,0 +1,4 @@
+cask "claude-code@latest"
+# Claude desktop
+cask "claude"
+cask "codex"

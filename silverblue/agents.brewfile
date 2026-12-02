@@ -1,3 +1,4 @@
 # Optional Homebrew track. For OCI delivery, see silverblue/headless-harness.
 cask "claude-code@latest"
 cask "codex"
+brew "gemini-cli"
