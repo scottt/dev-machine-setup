@@ -1,0 +1,6 @@
+# https://docs.cloud.google.com/sdk/docs/downloads-homebrew
+cask "gcloud-cli"
+# https://github.com/googleworkspace/cli#installation
+brew "googleworkspace-cli"
+# TODO: clasp for Apps Script, only available via npm for now
+# https://developers.google.com/apps-script/guides/clasp
