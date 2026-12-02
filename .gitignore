@@ -125,3 +125,5 @@ tags
 
 .codex/
 .claude/
+/agent-collab/download.txt
+/agent-collab/gws-sa-key.json
