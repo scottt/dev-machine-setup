@@ -22,7 +22,10 @@ metadata even on a cache hit. With a disposable home it checks the Codex
 protocol schema for the thread and relay methods we use, or the Claude CLI
 for background launch, attachment and Remote Control. A successful run
 publishes `candidate.json` with the version, source URL, checksum and image
-ID. A failure preserves the previous candidate. The checked-in
+ID, and pins the candidate image with a Buildah external container
+(`headless-<app>-candidate-pin`) so `podman image prune -a` and
+`podman system prune -a` preserve it for clients. A failure preserves the
+previous candidate. The checked-in
 `releases.json` remains the input for manual pinned builds.
 
 ```bash

@@ -32,6 +32,24 @@ desktop_pin() {
 	printf 'localhost/%s:deployed-%s\n' "$app_id" "$1"
 }
 
+desktop_pin_state_images() {
+	if declare -F pin_image_container >/dev/null; then
+		pin_image_container "${app_id}-active-pin" "$1"
+		pin_image_container "${app_id}-previous-pin" "$2"
+	fi
+}
+
+desktop_refresh_pins() (
+	local directory fd
+	directory="$(desktop_state_dir)"
+	[[ -f "$directory/images" ]] || return 0
+	exec {fd}>"$directory/lock"
+	flock -s "$fd"
+	local desktop_state="$directory/images"
+	desktop_read_state
+	desktop_pin_state_images "$desktop_active" "$desktop_previous"
+)
+
 desktop_cleanup() (
 	# A concurrent launch or activation may have made this image active.
 	local old="$1" fd directory
@@ -133,11 +151,14 @@ desktop_activate() {
 		desktop_install_launcher "$candidate"
 		if [[ "$action" == rollback ]]; then
 			desktop_write_state "$candidate" "$desktop_active" "$desktop_active"
+			desktop_pin_state_images "$candidate" "$desktop_active"
 		elif [[ "$candidate" != "$desktop_active" ]]; then
 			discarded="$desktop_previous"
 			desktop_write_state "$candidate" "$desktop_active" ''
+			desktop_pin_state_images "$candidate" "$desktop_active"
 		else
 			desktop_write_state "$candidate" "$desktop_previous" ''
+			desktop_pin_state_images "$candidate" "$desktop_previous"
 		fi
 		log "active image: $candidate"
 		flock -u "$fd"

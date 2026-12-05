@@ -154,6 +154,23 @@ notify() {
 	notify-send --app-name="$app_name" --icon="$app_icon" "$@" 2>/dev/null || true
 }
 
+# Keep an external Buildah container pointing at an image ID so
+# `podman image prune -a` and `podman system prune -a` do not remove it.
+pin_image_container() {
+	local pin_name="$1" target="${2#sha256:}" current=''
+	command -v buildah >/dev/null || return 0
+	if [[ -n "$target" && "$target" != - ]] && podman image exists "$target"; then
+		current="$(buildah inspect --format '{{.FromImageID}}' "$pin_name" 2>/dev/null || true)"
+		if [[ "${current#sha256:}" == "$target" ]]; then
+			return 0
+		fi
+		buildah rm "$pin_name" >/dev/null 2>&1 || true
+		buildah from --pull=never --name "$pin_name" "$target" >/dev/null
+	else
+		buildah rm "$pin_name" >/dev/null 2>&1 || true
+	fi
+}
+
 # Remove an image we replaced, unless a container still uses it (rmi refuses).
 remove_image() {
 	local old="$1"
@@ -176,6 +193,7 @@ build_image() {
 	month="${month%% *}"
 	[[ " $(installed_versions) " == *" $month "* ]] || args+=(--pull=newer)
 	podman build --label "$versions_label=$versions" "${args[@]}" -t "$image" "$app_dir"
+	pin_image_container "${app_id}-latest-pin" "$(image_id)"
 	# A superseded build that never made it into the container is garbage now.
 	[ "$old_id" = "$(container_image_id)" ] || remove_image "$old_id"
 }
@@ -300,6 +318,7 @@ copy_image() {
 		return 1
 	fi
 	podman tag "$latest_id" "$image"
+	pin_image_container "${app_id}-latest-pin" "$latest_id"
 	[ "$old_id" = "$(container_image_id)" ] || remove_image "$old_id"
 }
 
@@ -345,6 +364,8 @@ do_build() {
 	# Containerfile edits that don't change any version.
 	if [ -z "$source_host" ] || ! up_to_date; then
 		obtain_image
+	else
+		pin_image_container "${app_id}-latest-pin" "$(image_id)"
 	fi
 	log "image ready: $image"
 }
@@ -373,6 +394,11 @@ do_if_newer() {
 		log "updating to $latest"
 		obtain_image
 		built=yes
+	else
+		pin_image_container "${app_id}-latest-pin" "$(image_id)"
+	fi
+	if [[ "$direct_podman" == yes ]] && declare -F desktop_refresh_pins >/dev/null; then
+		desktop_refresh_pins
 	fi
 	# Covers both a fresh build and one left pending by an earlier run.
 	if update_pending; then

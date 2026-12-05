@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,22 @@ def qualify(app, exe, home):
             raise ValueError(f"Codex app-server lacks required methods: {sorted(missing)}")
 
 
+def pin_candidate_image(pin_name, image_id):
+    """Keep an external Buildah container pointing at image_id so podman prune -a preserves it."""
+    if not shutil.which("buildah"):
+        return
+    current = subprocess.run(
+        ["buildah", "inspect", "--format", "{{.FromImageID}}", pin_name],
+        capture_output=True,
+        text=True,
+    )
+    if current.returncode == 0 and current.stdout.strip().removeprefix("sha256:") == image_id:
+        return
+    subprocess.run(["buildah", "rm", pin_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["buildah", "from", "--pull=never", "--name", pin_name, image_id],
+                   stdout=subprocess.DEVNULL, check=True)
+
+
 def prepare(app, root):
     receipt = root / "candidate.json"
     release = discover(app)
@@ -102,6 +119,7 @@ def prepare(app, root):
         qualify(app, path / "bin" / app, work)
         # Only qualified images are visible to clients following the candidate tag.
         subprocess.run(["podman", "tag", image_id, f"localhost/headless-{app}:candidate"], check=True)
+        pin_candidate_image(f"headless-{app}-candidate-pin", image_id)
         record = {**release, "imageId": image_id}
         if record != last_candidate:
             pending = work / "candidate.json"

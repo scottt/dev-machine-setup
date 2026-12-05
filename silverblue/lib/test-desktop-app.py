@@ -31,6 +31,7 @@ recreate_container() { echo deploy; }
 install_timer() { echo timer; }
 notify() { echo notify; }
 remove_image() { echo cleanup; }
+pin_image_container() { :; }
 # Remote commands deliberately support images only, never containers.
 ssh_source() {
     case "$*" in
@@ -94,6 +95,55 @@ class LifecycleTests(unittest.TestCase):
 
     def test_unattended_deploys_when_closed(self):
         self.assertEqual(self.run_mode("--if-newer"), ["build", "deploy"])
+
+    def test_pin_image_container_creates_skips_unchanged_and_removes_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = r'''
+set -euo pipefail
+. "$LIB/desktop-app.sh"
+pins="$TMPDIR/pins"
+mkdir -p "$pins"
+podman() {
+    case "$*" in
+    "image exists img1"|"image exists img2") return 0 ;;
+    *) return 1 ;;
+    esac
+}
+buildah() {
+    case "$1" in
+    inspect)
+        name="${!#}"
+        [ -f "$pins/$name" ] || return 1
+        cat "$pins/$name"
+        ;;
+    rm)
+        echo "rm $2" >> "$TMPDIR/buildah.log"
+        rm -f "$pins/$2"
+        ;;
+    from)
+        echo "from $4 $5" >> "$TMPDIR/buildah.log"
+        printf '%s\n' "$5" > "$pins/$4"
+        ;;
+    *) return 99 ;;
+    esac
+}
+pin_image_container test-pin sha256:img1
+pin_image_container test-pin img1
+pin_image_container test-pin img2
+pin_image_container test-pin -
+cat "$TMPDIR/buildah.log"
+'''
+            result = subprocess.run(
+                ["bash", "-c", script],
+                env={**os.environ, "LIB": str(LIB), "TMPDIR": directory},
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                result.stdout.splitlines(),
+                ["rm test-pin", "from test-pin img1", "rm test-pin", "from test-pin img2", "rm test-pin"],
+            )
 
     def test_unattended_auto_stops_when_direct_container_is_idle(self):
         script = HARNESS.replace(

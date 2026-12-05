@@ -75,7 +75,11 @@ All three installers support the same two phases:
 
 `--build` produces the tagged image without replacing a container, exporting
 launchers, or changing timers. It works while the app is running and on a build
-host with no app container. `--deploy` uses the existing local image without
+host with no app container. Build, copy, and activation also keep Buildah
+external anchor containers (`<app>-latest-pin`, `<app>-active-pin`,
+`<app>-previous-pin`) pointing at the retained image IDs so `podman image prune -a`
+and `podman system prune -a` do not delete packaged or rollback images while apps
+are closed. `--deploy` uses the existing local image without
 fetching metadata or building anything, and exports the launcher. It leaves
 timers alone and fails before replacing anything if the image is missing or
 the app is running. Use `--deploy --force` to explicitly close a running app.

@@ -40,6 +40,26 @@ podman() {
         *) return 99 ;;
     esac
 }
+buildah() {
+    local pins="$XDG_STATE_HOME/buildah-pins"
+    mkdir -p "$pins"
+    case "$1" in
+        inspect)
+            local name="${!#}"
+            [ -f "$pins/$name" ] || return 1
+            cat "$pins/$name"
+            ;;
+        rm)
+            rm -f "$pins/$2"
+            ;;
+        from)
+            printf '%s\n' "$*" >> "$XDG_STATE_HOME/buildah.log"
+            # buildah from --pull=never --name NAME TARGET
+            printf '%s\n' "$5" > "$pins/$4"
+            ;;
+        *) return 99 ;;
+    esac
+}
 desktop_app_main "$@"
 '''
 
@@ -64,10 +84,16 @@ class DirectDeploymentTests(unittest.TestCase):
     def test_activate_and_rollback_keep_both_immutable_ids(self):
         self.run_mode("--podman", "--deploy", CANDIDATE="first")
         self.assertEqual(self.record.read_text(), "first - -\n")
+        self.assertEqual((self.state / "buildah-pins/test-desktop-active-pin").read_text().strip(), "first")
+        self.assertFalse((self.state / "buildah-pins/test-desktop-previous-pin").exists())
         self.run_mode("--deploy", CANDIDATE="second")
         self.assertEqual(self.record.read_text(), "second first -\n")
+        self.assertEqual((self.state / "buildah-pins/test-desktop-active-pin").read_text().strip(), "second")
+        self.assertEqual((self.state / "buildah-pins/test-desktop-previous-pin").read_text().strip(), "first")
         self.run_mode("--rollback")
         self.assertEqual(self.record.read_text(), "first second second\n")
+        self.assertEqual((self.state / "buildah-pins/test-desktop-active-pin").read_text().strip(), "first")
+        self.assertEqual((self.state / "buildah-pins/test-desktop-previous-pin").read_text().strip(), "second")
 
     def test_antigravity_launcher_points_to_exported_icon_after_update_and_rollback(self):
         installer = LIB.parent / "antigravity-desktop/antigravity-desktop-install"
@@ -90,6 +116,9 @@ esac
         pgrep = tools / "pgrep"
         pgrep.write_text("#!/bin/sh\nexit 1\n")
         pgrep.chmod(0o755)
+        buildah = tools / "buildah"
+        buildah.write_text("#!/bin/sh\nexit 0\n")
+        buildah.chmod(0o755)
         icon = data / "icons/hicolor/512x512/apps/antigravity.png"
         entry = data / "applications/antigravity-antigravity-gui.desktop"
         for mode, candidate, expected in (("--deploy", "first", "first"),
