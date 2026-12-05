@@ -17,7 +17,7 @@ import subprocess
 RULES = (
     (
         "start remote discovery",
-        rb't=[is]\("1042620455"\)\|\|l',
+        rb't=[is]\("1042620455"\)\|\|[ls]',
         rb"t=!0",
         1,
     ),
@@ -29,17 +29,26 @@ RULES = (
     ),
     (
         "show the outbound tab",
-        rb"tN=\(0,B\.Zj\)\(eI\.K0\)",
-        rb"tN=!1",
+        rb"(t[NT])=\(0,[BW]\.Zj\)\(e[IB]\.K0\)",
+        rb"\1=!1",
         1,
     ),
     (
         "show the outbound tab in settings search",
-        rb"([si])&&!e\([cd]\.P,f\)&&o\.push\((\w+)\(\"access-other-devices\",t\)\)",
-        rb'\1&&o.push(\2("access-other-devices",t))',
+        rb'([si])&&!e\([cd]\.P,(?:f|[mp]\.K0)\)&&([ao])\.push\((\w+)\("access-other-devices",t\)\)',
+        rb'\1&&\2.push(\3("access-other-devices",t))',
         2,
     ),
 )
+
+
+def resolve_renderer_archive(archive):
+    """Use the split webview.asar archive when present alongside app.asar."""
+    if archive.name == "app.asar":
+        webview = archive.with_name("webview.asar")
+        if webview.is_file():
+            return webview
+    return archive
 
 
 def files(tree, parent=""):
@@ -132,12 +141,13 @@ def patch_archive(archive):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path, help="path to ChatGPT's app.asar")
+    parser.add_argument("archive", type=Path, help="path to ChatGPT's app.asar or webview.asar")
     args = parser.parse_args()
+    target = resolve_renderer_archive(args.archive)
     try:
-        patch_archive(args.archive)
+        patch_archive(target)
     except (OSError, ValueError, KeyError, struct.error) as error:
-        parser.exit(1, f"{args.archive}: remote control patch failed: {error}\n")
+        parser.exit(1, f"{target}: remote control patch failed: {error}\n")
 
 
 if __name__ == "__main__":
