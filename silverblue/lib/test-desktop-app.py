@@ -1,6 +1,6 @@
 """Lifecycle regression tests; all container/network operations are mocked.
 
-Run: python3 lib/test-distrobox-app.py
+Run: python3 lib/test-desktop-app.py
 """
 
 import os
@@ -13,7 +13,7 @@ import unittest
 LIB = Path(__file__).resolve().parent
 HARNESS = r'''
 set -euo pipefail
-. "$LIB/distrobox-app.sh"
+. "$LIB/desktop-app.sh"
 app_name=Test
 app_id=test-desktop
 app_dir=/unused
@@ -48,7 +48,7 @@ podman() {
     *) echo "unexpected podman: $*" >&2; return 99 ;;
     esac
 }
-distrobox_app_main "$@"
+desktop_app_main "$@"
 '''
 
 
@@ -94,6 +94,38 @@ class LifecycleTests(unittest.TestCase):
 
     def test_unattended_deploys_when_closed(self):
         self.assertEqual(self.run_mode("--if-newer"), ["build", "deploy"])
+
+    def test_unattended_auto_stops_when_direct_container_is_idle(self):
+        script = HARNESS.replace(
+            "app_icon=test\n",
+            """app_icon=test
+app_entry=/usr/local/bin/test-gui
+desktop_pending() { return 0; }
+desktop_running_id() { echo "${DIRECT_RUNNING-}"; }
+desktop_activate() { echo "deploy:$1"; }
+app_can_auto_stop() { [ "${AUTO_STOP-no}" = yes ]; }
+""",
+        )
+        for direct_running, auto_stop, expected in [
+            ("old", "yes", ["build", "deploy:yes", "notify"]),
+            ("old", "no", ["build", "notify"]),
+            ("", "yes", ["build", "notify"]),
+        ]:
+            with self.subTest(direct_running=direct_running, auto_stop=auto_stop):
+                result = subprocess.run(
+                    ["bash", "-c", script, "test", "--if-newer"],
+                    env={
+                        **os.environ,
+                        "LIB": str(LIB),
+                        "RUNNING": "yes",
+                        "DIRECT_RUNNING": direct_running,
+                        "AUTO_STOP": auto_stop,
+                    },
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_remote_build_without_any_remote_container_commands(self):
         self.assertEqual(
@@ -141,7 +173,7 @@ esac
             ]:
                 with self.subTest(command=command):
                     result = subprocess.run(
-                        ["bash", str(LIB / "distrobox-app-serve")],
+                        ["bash", str(LIB / "desktop-app-serve")],
                         env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
                              "SSH_ORIGINAL_COMMAND": command},
                         text=True, capture_output=True,
@@ -151,7 +183,7 @@ esac
             for command in ("podman image inspect localhost/headless-codex:unqualified",
                             f"podman save {3:064d}"):
                 result = subprocess.run(
-                    ["bash", str(LIB / "distrobox-app-serve")],
+                    ["bash", str(LIB / "desktop-app-serve")],
                     env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
                          "SSH_ORIGINAL_COMMAND": command}, capture_output=True,
                 )

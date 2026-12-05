@@ -33,7 +33,7 @@ release available for rollback and defer concurrent version support.
    validating the local candidate. Serialize launch and activation, defer
    automatic deployment while the app is open, and keep the previous image
    for rollback. Deployment and launch must work offline from a local image.
-   [Shared installer](distrobox-app.sh)
+   [Shared installer](desktop-app.sh)
 4. **Verify Antigravity (1–1.5 days).** Check that `agy-dispatch` stays up,
    `live-mcp` completes a handshake, and a real handoff from the server advances
    the counter. Exercise browser sign-in and its return to the running

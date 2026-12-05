@@ -12,7 +12,7 @@ import unittest
 LIB = Path(__file__).resolve().parent
 HARNESS = r'''
 set -euo pipefail
-source "$LIB/distrobox-app.sh"
+source "$LIB/desktop-app.sh"
 source "$LIB/podman-desktop-deploy.sh"
 app_id=test-desktop
 app_name=Test
@@ -36,11 +36,11 @@ command() {
 podman() {
     printf '%s\n' "$*" >> "$XDG_STATE_HOME/podman.log"
     case "$1" in
-        image|tag|run|exec|wait) return 0 ;;
+        image|tag|run|exec|wait|stop) return 0 ;;
         *) return 99 ;;
     esac
 }
-distrobox_app_main "$@"
+desktop_app_main "$@"
 '''
 
 
@@ -111,6 +111,12 @@ esac
         self.run_mode("--podman", "--deploy", CANDIDATE="first")
         self.run_mode("--deploy", CANDIDATE="second", RUNNING="first", expected_code=1)
         self.assertEqual(self.record.read_text(), "first - -\n")
+
+    def test_force_deploy_stops_running_container_with_grace_period(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.run_mode("--deploy", "--force", CANDIDATE="second", RUNNING="first")
+        self.assertEqual(self.record.read_text(), "second first -\n")
+        self.assertIn("stop -t 30 test-desktop-gui", self.log.read_text().splitlines())
 
     def test_first_deploy_defaults_to_podman_without_distrobox(self):
         self.run_mode("--deploy", CANDIDATE="first", WITHOUT_DISTROBOX="yes")

@@ -122,7 +122,7 @@ desktop_activate() {
 				log "$app_name is running. Quit it before changing the deployment."
 				return 1
 			fi
-			podman stop "${app_id}-gui" >/dev/null
+			podman stop -t 30 "${app_id}-gui" >/dev/null
 		fi
 		if app_running; then
 			log "quit the existing $app_name session before changing the deployment"

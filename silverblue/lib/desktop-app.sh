@@ -16,6 +16,10 @@
 #   app_remove_stale_launchers   (optional) run after the container is recreated
 # and optionally sets:
 #   app_executable_path  executable path used to disambiguate matching process names
+#   app_auto_stop        set to "yes" to let --if-newer stop the direct Podman
+#                        app automatically when the desktop is locked/idle and
+#                        all local sessions are idle (via desktop-app-idle.py)
+#   app_can_auto_stop    (optional) override the auto-stop readiness check
 #   app_timer_calendar   OnCalendar= of the update timer, e.g. "*-*-* 02:30:00
 #                        Asia/Taipei" to run soon after upstream usually publishes.
 #                        Default: daily, at a random time in the first hour.
@@ -29,9 +33,10 @@
 # With `--from HOST`, the image is instead copied over SSH from another machine
 # that builds it (`ssh HOST podman save | podman load`), and "latest" means that
 # machine's current image. HOST can restrict the key to this with
-# lib/distrobox-app-serve.
+# lib/desktop-app-serve.
 
 versions_label="dev-machine-setup.versions"
+desktop_app_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source_host="" # set by --from
 direct_podman=no
 
@@ -57,7 +62,8 @@ usage: $(basename "$0") [--build | --deploy | --check | --if-newer | --timer]
   --check      print installed and latest versions; exit 0 if up to date,
                100 if an update is available
   --if-newer   unattended update (what the timer runs): rebuild only if upstream
-               changed; recreate the container only while $app_name isn't running,
+               changed; deploy when $app_name isn't running, or stop it first
+               when the desktop is locked/idle and local sessions are idle;
                otherwise notify and retry on the next run
   --from HOST  copy the image from HOST over SSH instead of building it here;
                "latest" is HOST's current image, whether deployed there or not.
@@ -350,6 +356,16 @@ do_install() {
 	[ "$timer" = no ] || install_timer
 }
 
+desktop_can_auto_stop() {
+	[[ "$direct_podman" == yes && -n "$(desktop_running_id)" ]] || return 1
+	if declare -F app_can_auto_stop >/dev/null; then
+		app_can_auto_stop
+		return
+	fi
+	[[ "${app_auto_stop:-no}" == yes ]] || return 1
+	python3 -I "$desktop_app_lib_dir/desktop-app-idle.py" "$app_id" "${app_id}-gui"
+}
+
 do_if_newer() {
 	local latest latest_id built=no
 	resolve_latest
@@ -361,9 +377,17 @@ do_if_newer() {
 	# Covers both a fresh build and one left pending by an earlier run.
 	if update_pending; then
 		if app_running || { [[ "$direct_podman" == yes ]] && [[ "$(desktop_running_id)" ]]; }; then
-			log "$app_name is running; update pending until it's closed"
-			[ "$built" = no ] || notify "$app_name update ready" \
-				"Quit $app_name to let the next update check install it, or run ${app_id}-install --deploy --force."
+			if desktop_can_auto_stop; then
+				log "stopping idle $app_name to install update"
+				deploy_image yes
+				log "installed $latest"
+				notify "$app_name updated" \
+					"Stopped idle $app_name and installed the update. Reopen it when ready."
+			else
+				log "$app_name is running; update pending until it's closed"
+				[ "$built" = no ] || notify "$app_name update ready" \
+					"Quit $app_name to let the next update check install it, or run ${app_id}-install --deploy --force."
+			fi
 		else
 			deploy_image no
 			log "installed $latest"
@@ -379,7 +403,7 @@ update_pending() {
 	fi
 }
 
-distrobox_app_main() {
+desktop_app_main() {
 	local mode=install timer=yes force=no
 	if [[ -n "${app_entry:-}" ]]; then
 		if [[ "${1:-}" == --launch ]]; then

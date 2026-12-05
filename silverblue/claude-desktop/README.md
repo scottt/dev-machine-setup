@@ -19,7 +19,7 @@ with `init_hooks`) means recreating the container reuses cached layers instead
 of re-hitting the apt repo every time.
 
 `claude-desktop-install` and its update timer are thin wrappers around the
-shared [`../lib/distrobox-app.sh`](../lib/distrobox-app.sh), also used by
+shared [`../lib/desktop-app.sh`](../lib/desktop-app.sh), also used by
 [`../chatgpt-desktop`](../chatgpt-desktop).
 
 ## Install
@@ -67,9 +67,11 @@ image. This is automatic: install also enables a systemd user timer,
 2. Otherwise rebuilds the image with `CLAUDE_VERSION` as a build arg, which
    invalidates the cached `apt-get install` layer. (A plain `podman build`
    would reuse that cached layer and never pick up a new release.)
-3. Recreates the `claude` container on the new image — unless Claude is running.
-   Then it sends a desktop notification and applies the update on the first run
-   after Claude is closed.
+3. Activates the new image — immediately if Claude isn't running, or after
+   stopping Claude automatically when the desktop is screen-locked (or idle
+   for 30+ minutes) and Claude has no local child processes. Otherwise it sends
+   a desktop notification and retries on the next run. After an automatic stop
+   and update, Claude stays stopped until you reopen it.
 
 Manually:
 

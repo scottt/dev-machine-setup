@@ -13,8 +13,12 @@ opens in the host's default browser and returns through the exported
 `antigravity://` handler.
 
 The installer uses the [shared desktop update workflow](../lib/README.md).
-It installs a daily `antigravity-desktop-update.timer` and defers deployment
-while the app is open. Pass `--no-timer` to skip installing the timer.
+It installs a daily `antigravity-desktop-update.timer`. When an update is ready
+while Antigravity is running, it stops the app automatically (leaving it closed)
+only if the desktop is screen-locked or idle for 30+ minutes and every local
+`ConversationService` conversation (including recent child conversations) is
+idle; otherwise it defers deployment. Pass `--no-timer` to skip installing the
+timer.
 
 ```bash
 ./antigravity-desktop-install --check   # exit 100 if an update is available

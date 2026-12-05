@@ -43,13 +43,20 @@ records the same-path and rendering tests.
 
 ## Shared installer tooling
 
-- **`distrobox-app.sh`** — install / update logic behind
+- **`desktop-app.sh`** — install / update logic behind
   [Antigravity](../antigravity-desktop), [ChatGPT](../chatgpt-desktop) and
   [`../claude-desktop/claude-desktop-install`](../claude-desktop): version-pinned
   image builds, separate `--build` / `--deploy` modes, the `--check` / `--if-newer`
   modes, the update timer, and `--from`.
-- **`distrobox-app-serve`** — SSH forced command that lets other machines copy
+- **`desktop-app-serve`** — SSH forced command that lets other machines copy
   the images from this one (below).
+- **`desktop-app-idle.py`** — fail-closed auto-stop check used by `--if-newer`:
+  requires the GNOME desktop session to be screen-locked or idle for at least
+  30 minutes, plus an app-specific local-work check (Antigravity local
+  `ConversationService` conversations idle, ChatGPT/Codex loaded threads idle
+  with no bundled Chrome open, or Claude having no local child processes).
+  After stopping an idle app and deploying, the timer leaves it stopped and
+  sends a notification.
 
 The [desktop runtime compatibility inventory](desktop-runtime-compatibility.md#running-the-compatibility-checks) describes how to compare Distrobox and direct Podman and run the desktop-user capability tests.
 
@@ -82,8 +89,10 @@ timer. This combined mode also requires `--force` to close a running app.
 `--no-timer` skips timer installation for the combined mode.
 
 Existing timers still run `--if-newer`: build/copy if needed, then deploy when
-the app is closed. A manual `--build` does not disable those timers. To keep the build host
-strictly build-only, disable any previously installed timers there:
+the app is closed (or stop an idle direct Podman app first when the desktop is
+locked or idle for 30+ minutes and local work is idle). A manual `--build` does
+not disable those timers. To keep the build host strictly build-only, disable
+any previously installed timers there:
 
 ```bash
 systemctl --user disable --now chatgpt-desktop-update.timer claude-desktop-update.timer
@@ -117,7 +126,7 @@ the same daily schedule, so a client can be up to ~2 days behind upstream.
 ### Setup on a client
 
 The timer runs unattended, so it needs a key without a passphrase. Use a
-dedicated one that the build host restricts to `distrobox-app-serve`. That key can then
+dedicated one that the build host restricts to `desktop-app-serve`. That key can then
 inspect the three desktop image tags and the two qualified harness CLI
 candidate tags, and download images matching their current IDs.
 
@@ -139,7 +148,7 @@ candidate tags, and download images matching their current IDs.
 2. On the build host, append the public key to `~/.ssh/authorized_keys`. Set the forced command to the absolute path of the script in your checkout.
 
    ```
-   restrict,command="/absolute/path/to/dev-machine-setup/silverblue/lib/distrobox-app-serve" ssh-ed25519 AAAA... <client> desktop-app images
+   restrict,command="/absolute/path/to/dev-machine-setup/silverblue/lib/desktop-app-serve" ssh-ed25519 AAAA... <client> desktop-app images
    ```
 
 3. On the client, connect once interactively to accept the build host’s SSH key (the

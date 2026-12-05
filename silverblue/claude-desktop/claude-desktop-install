@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# shellcheck source-path=SCRIPTDIR disable=SC2034 # app_* / image / container are read by lib/distrobox-app.sh
+# shellcheck source-path=SCRIPTDIR disable=SC2034 # app_* / image / container are read by lib/desktop-app.sh
 #
-# Install or update Claude Desktop in a Distrobox. See README.md and
+# Install or update Claude Desktop in a rootless Podman container. See README.md and
 # `claude-desktop-install --help`.
 
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../lib/distrobox-app.sh
-. "$script_dir/../lib/distrobox-app.sh"
+# shellcheck source=../lib/desktop-app.sh
+. "$script_dir/../lib/desktop-app.sh"
 # shellcheck source=../lib/podman-desktop-runtime.sh
 . "$script_dir/../lib/podman-desktop-runtime.sh"
 # shellcheck source=../lib/podman-desktop-deploy.sh
@@ -25,6 +25,7 @@ app_guest_check="command -v flatpak-spawn >/dev/null"
 app_desktop_template="claude-gui.desktop"
 app_desktop_id="claude-claude-gui"
 app_host_browser=yes
+app_auto_stop=yes
 app_process="claude-desktop"
 image="localhost/claude-desktop:latest"
 container="claude"
@@ -49,4 +50,4 @@ app_remove_stale_launchers() {
 	done
 }
 
-distrobox_app_main "$@"
+desktop_app_main "$@"

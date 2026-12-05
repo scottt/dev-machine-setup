@@ -33,7 +33,7 @@ with `init_hooks`) means recreating the container reuses cached layers instead
 of re-downloading the RPM every time.
 
 `chatgpt-desktop-install` and its update timer are thin wrappers around the
-shared [`../lib/distrobox-app.sh`](../lib/distrobox-app.sh), also used by
+shared [`../lib/desktop-app.sh`](../lib/desktop-app.sh), also used by
 [`../claude-desktop`](../claude-desktop).
 
 ## Install
@@ -98,9 +98,13 @@ run `./chatgpt-desktop-install --timer` to regenerate the timer:
    those values with the image label `dev-machine-setup.versions`.
 2. When a version or patch changes, it rebuilds the image with the new pins.
    The Chrome layer can be reused when only ChatGPT or its patch changes.
-3. Recreates the `chatgpt` container on the new image — unless ChatGPT is running.
-   Then it sends a desktop notification and applies the update on the first run
-   after ChatGPT is closed.
+3. Activates the new image — immediately if ChatGPT isn't running, or after
+   stopping ChatGPT automatically when the desktop is screen-locked (or idle
+   for 30+ minutes), bundled Chrome isn't running, and any queryable local
+   Codex `app-server` threads are idle (a non-queryable `stdio://` local server
+   fails closed). Otherwise it sends a desktop notification and retries on the
+   next run. After an automatic stop and update, ChatGPT stays stopped until
+   you reopen it.
 
 Manually:
 

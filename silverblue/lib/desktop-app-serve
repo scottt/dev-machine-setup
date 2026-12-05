@@ -3,9 +3,9 @@
 # SSH forced command for machines that copy desktop or CLI images from this one
 # with `<app>-install --from <this host>`. In this host's ~/.ssh/authorized_keys:
 #
-#   restrict,command="/path/to/silverblue/lib/distrobox-app-serve" ssh-ed25519 AAAA... user@client
+#   restrict,command="/path/to/silverblue/lib/desktop-app-serve" ssh-ed25519 AAAA... user@client
 #
-# That key can then only run the two commands distrobox-app.sh sends:
+# That key can then only run the two commands desktop-app.sh sends:
 #
 #   podman image inspect <image>   for an image listed below
 #   podman save <image-id>         streams an OCI archive for a current image ID
@@ -18,7 +18,7 @@ images=(localhost/chatgpt-desktop:latest localhost/claude-desktop:latest localho
 	localhost/headless-codex:candidate localhost/headless-claude:candidate)
 
 deny() {
-	printf 'distrobox-app-serve: not allowed: %s\n' "${SSH_ORIGINAL_COMMAND:-(interactive login)}" >&2
+	printf 'desktop-app-serve: not allowed: %s\n' "${SSH_ORIGINAL_COMMAND:-(interactive login)}" >&2
 	exit 1
 }
 
