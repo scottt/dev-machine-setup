@@ -129,8 +129,25 @@ desktop_stop_container() {
 	done
 }
 
+desktop_schedule_relaunch() {
+	local delay="${DESKTOP_RELAUNCH_DELAY:-5}"
+	if ! command -v systemd-run >/dev/null; then
+		log "systemd-run unavailable; reopen $app_name manually"
+		return 0
+	fi
+	if systemd-run --user --quiet --collect \
+		--on-active="${delay}s" \
+		--unit="${app_id}-relaunch-$(date +%s)-$$" \
+		--description="Relaunch $app_name after update" \
+		"$app_dir/${app_id}-install" --launch; then
+		log "scheduled $app_name relaunch in ${delay}s"
+	else
+		log "failed to schedule $app_name relaunch; reopen it manually"
+	fi
+}
+
 desktop_activate() {
-	local force="$1" action="${2:-deploy}" directory fd candidate discarded=''
+	local force="$1" action="${2:-deploy}" directory fd candidate discarded='' was_running=no
 	directory="$(desktop_state_dir)"
 	mkdir -p "$directory"
 	(
@@ -157,6 +174,7 @@ desktop_activate() {
 				log "$app_name is running. Quit it before changing the deployment."
 				return 1
 			fi
+			was_running=yes
 			desktop_stop_container
 		fi
 		if app_running; then
@@ -180,6 +198,9 @@ desktop_activate() {
 		log "active image: $candidate"
 		flock -u "$fd"
 		desktop_cleanup "$discarded"
+		if [[ "$was_running" == yes ]]; then
+			desktop_schedule_relaunch
+		fi
 	)
 }
 

@@ -26,6 +26,8 @@ desktop_podman_options() {
     desktop_runtime_dir="$XDG_STATE_HOME"
 }
 desktop_install_launcher() { [[ "${INVALID:-}" != "$1" ]]; }
+desktop_try_tray_quit() { return 1; }
+desktop_schedule_relaunch() { printf '%s\n' "relaunch:${DESKTOP_RELAUNCH_DELAY:-5}" >> "$XDG_STATE_HOME/relaunch.log"; }
 command() {
     if [[ "$*" == "-v distrobox" ]]; then
         [[ "${WITHOUT_DISTROBOX:-}" != yes ]]
@@ -94,6 +96,13 @@ class DirectDeploymentTests(unittest.TestCase):
         self.assertEqual(self.record.read_text(), "first second second\n")
         self.assertEqual((self.state / "buildah-pins/test-desktop-active-pin").read_text().strip(), "first")
         self.assertEqual((self.state / "buildah-pins/test-desktop-previous-pin").read_text().strip(), "second")
+        self.assertFalse((self.state / "relaunch.log").exists())
+
+    def test_forced_deploy_schedules_relaunch_only_when_app_was_running(self):
+        self.run_mode("--podman", "--deploy", CANDIDATE="first")
+        self.assertFalse((self.state / "relaunch.log").exists())
+        self.run_mode("--deploy", "--force", CANDIDATE="second", RUNNING="first")
+        self.assertEqual((self.state / "relaunch.log").read_text().splitlines(), ["relaunch:5"])
 
     def test_antigravity_launcher_points_to_exported_icon_after_update_and_rollback(self):
         installer = LIB.parent / "antigravity-desktop/antigravity-desktop-install"

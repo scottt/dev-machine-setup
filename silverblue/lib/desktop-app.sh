@@ -408,7 +408,7 @@ do_if_newer() {
 				deploy_image yes
 				log "installed $latest"
 				notify "$app_name updated" \
-					"Stopped idle $app_name and installed the update. Reopen it when ready."
+					"Stopped idle $app_name, installed the update, and scheduled a relaunch."
 			else
 				log "$app_name is running; update pending until it's closed"
 				[ "$built" = no ] || notify "$app_name update ready" \
