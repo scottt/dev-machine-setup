@@ -24,6 +24,7 @@ if [[ -n $daemon_pid ]]; then
         die "Claude supervisor PID $daemon_pid is already running outside $unit. Drain its jobs, stop it with 'claude daemon stop --any', then rerun."
 fi
 
+./ensure-inotify-limits
 mkdir -p -- "$units"
 install -m644 "$unit" "$units/$unit"
 systemctl --user daemon-reload

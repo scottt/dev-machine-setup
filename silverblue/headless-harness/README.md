@@ -19,6 +19,18 @@ After activation, run `hash -r`, confirm `command -v agy` resolves to
 `~/.local/bin/agy`, and check `agy --version`. You can then retire the
 Homebrew copy with `brew uninstall --cask antigravity-cli`.
 
+## File watcher limits
+
+The build-host and client timer installers, Claude service installer, and Codex
+service selector check two kernel limits shared by processes under the same
+user ID. Deployment requires at least 1,024 inotify instances and 524,288
+watches. If either live value is low, the installer uses sudo to install the
+corresponding Fedora sysctl policy in `/etc/sysctl.d`, apply it immediately,
+and verify the result before continuing. Higher live limits are preserved.
+
+Run `./ensure-inotify-limits` from this directory to apply the same check to
+an existing installation without redeploying services.
+
 ## Scheduled packaging on the build host
 
 Run `./install-update-timers` as the desktop user on the build host. It installs three

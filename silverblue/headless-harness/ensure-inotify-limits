@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Apply the repository's inotify floors only when the running host needs them.
+set -euo pipefail
+policies="$(dirname -- "$0")/../../fedora/sysctl.d"
+for limit in instances watches; do
+    key="fs.inotify.max_user_$limit"
+    policy="$policies/99-inotify-max-user-$limit.conf"
+    floor=$(awk -F= -v key="$key" '$1 == key {print $2}' "$policy")
+    actual=$(sysctl -n "$key")
+    [[ $floor =~ ^[1-9][0-9]*$ && $actual =~ ^[0-9]+$ ]] || {
+        echo "Invalid inotify setting for $key (policy=$floor, live=$actual)" >&2
+        exit 1
+    }
+    if (( actual < floor )); then
+        echo "Raising $key from $actual to $floor"
+        target="/etc/sysctl.d/${policy##*/}"
+        sudo install -m644 -- "$policy" "$target"
+        sudo sysctl -p "$target"
+        actual=$(sysctl -n "$key")
+        [[ $actual =~ ^[0-9]+$ ]] && (( actual >= floor )) || {
+            echo "$key is still $actual (requires at least $floor)" >&2
+            exit 1
+        }
+    fi
+done

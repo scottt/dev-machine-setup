@@ -12,6 +12,7 @@ case $# in
         unit=harness-cli-sync ;;
     *) echo "usage: $0 [--from SSH_HOST]" >&2; exit 2 ;;
 esac
+./ensure-inotify-limits
 mkdir -p -- "$tools" "$units"
 install -m755 harness-release "$tools/"
 install -m644 releases.json "$tools/"

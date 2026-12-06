@@ -8,6 +8,7 @@ relative=".local/share/headless-harness/codex/releases/$id/bin/codex"
 test -x "$HOME/$relative"
 test -x "$HOME/.local/libexec/codex-headless/start.py"
 [[ $(systemctl --user show -P LoadState "$unit") == loaded ]]
+"$(dirname -- "$0")/ensure-inotify-limits"
 directory="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit.d"
 mkdir -p -- "$directory"
 target="$directory/70-headless-harness-oci.conf"
