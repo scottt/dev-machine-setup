@@ -27,6 +27,7 @@ def main():
 
     devsetup.repo_and_packages_file_install('vscode.repo-and-packages', target_arch)
     devsetup.sysctl_file_install(os.path.join('sysctl.d', '99-inotify-max-user-watches.conf'))
+    devsetup.sysctl_file_install(os.path.join('sysctl.d', '99-inotify-max-user-instances.conf'))
     devsetup.package_list_file_install('dev.packages', target_arch)
     devsetup.package_list_file_install('rpmfusion.packages', target_arch)
 
