@@ -52,7 +52,7 @@ def busctl_get_property(service: str, path: str, iface: str, prop: str) -> Any:
 
 
 def busctl_call(service: str, path: str, iface: str, method: str, *args: str) -> list[Any]:
-    payload = busctl_json("call", service, path, iface, method, *args)
+    payload = busctl_json("call", "--", service, path, iface, method, *args)
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list):
         raise ValueError(f"unexpected call response for {iface}.{method}")
