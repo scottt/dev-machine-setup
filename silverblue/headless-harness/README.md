@@ -226,6 +226,44 @@ run `systemctl --user restart claude-headless.service`. Every service start,
 including crash recovery, uses the CLI release selected at that time. Retain
 older releases while their workers are alive.
 
+### Stopped workers and Claude Desktop
+
+The supervisor keeps a worker running while it is working, waiting on a
+permission prompt, attached, or pinned. A session that is finished or waiting
+for input and unattached for about an hour has its process stopped. The
+conversation stays on disk. Pinning (`Ctrl+T` in `claude agents`) is the only
+documented way to keep an idle worker running. No setting changes the limit.
+[Agent view](https://code.claude.com/docs/en/agent-view)
+
+On 2026-12-07 we tested a disposable `claude --bg --remote-control` session
+on the agent host with Claude Code 2.1.337, watching it from Claude Desktop
+on another machine:
+
+| Worker on the agent host | What Desktop shows | Can Desktop wake it? |
+| --- | --- | --- |
+| Running | Session in the sidebar, usable | Not applicable |
+| Stopped with `claude stop <id>` | Session leaves the sidebar and is marked archived | No. Unarchive shows a "Remote Control disconnected" card and the supervisor starts nothing |
+| Restarted with `claude respawn <id>` or `claude --bg --resume <full-id>` | The same conversation reconnects and the card clears | Not applicable |
+
+A restart from the agent host keeps the Remote Control session ID, so
+Desktop reopens the same conversation. The test stopped the worker
+explicitly. An idle stop may display differently on Desktop (an older
+session showed a prompt to run `claude remote-control`), but Desktop did
+not revive that one either. Pinning is untested here, including whether a
+pin survives a restart of the unit.
+
+`claude remote-control` (the Remote Control server) does not fill this gap.
+It serves one directory, restores only sessions it was serving itself for
+about four hours after it stops, and its sessions are not documented as
+attachable with `claude attach`.
+[Remote Control](https://code.claude.com/docs/en/remote-control)
+
+To use one session from both the agent host's terminal and Desktop, keep it
+supervisor-owned: start it with `claude --bg`, join it locally with
+`claude attach <id>`, and restart a stopped worker from the agent host. A
+conversation started in a plain interactive terminal ends with that terminal.
+Move it under the supervisor with `claude --bg --resume <full-id>`.
+
 On 2026-11-30 the agent host ran the following test against staged Claude Code 2.1.332. Each case ran `claude daemon run` in a fresh systemd user unit with
 `Restart=on-failure`, and started both a `claude --bg --exec` shell job
 and a `claude --bg` agent. The agent held an in-flight model request on a
