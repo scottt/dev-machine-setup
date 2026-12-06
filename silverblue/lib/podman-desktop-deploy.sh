@@ -112,6 +112,23 @@ desktop_running_id() {
 	podman container inspect --format '{{if .State.Running}}{{.Image}}{{end}}' "${app_id}-gui" 2>/dev/null || true
 }
 
+desktop_try_tray_quit() {
+	python3 -I "$desktop_app_lib_dir/desktop-app-tray-quit.py" "${app_id}-gui"
+}
+
+desktop_stop_container() {
+	if ! desktop_try_tray_quit; then
+		if [[ "$(desktop_running_id)" ]]; then
+			podman stop -t 30 "${app_id}-gui" >/dev/null
+		fi
+	fi
+	local tries=0
+	while app_running && (( tries < 20 )); do
+		sleep 0.25
+		tries=$((tries + 1))
+	done
+}
+
 desktop_activate() {
 	local force="$1" action="${2:-deploy}" directory fd candidate discarded=''
 	directory="$(desktop_state_dir)"
@@ -140,7 +157,7 @@ desktop_activate() {
 				log "$app_name is running. Quit it before changing the deployment."
 				return 1
 			fi
-			podman stop -t 30 "${app_id}-gui" >/dev/null
+			desktop_stop_container
 		fi
 		if app_running; then
 			log "quit the existing $app_name session before changing the deployment"
