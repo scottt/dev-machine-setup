@@ -33,7 +33,7 @@ class RuntimeProbeTest(unittest.TestCase):
         data = json.loads(output)
         self.assertEqual(set(data), {"checks", "observations"})
         self.assertEqual(set(data["checks"]), {"font_return", "font_bopomofo", "font_cjk", "timezone",
-                         "ssh_agent", "gpu", "tpm", "private_tmp", "session_bus", "wayland", "locale", "pid_limit", "ca_bundle", "machine_id"})
+                         "ssh_agent", "gpu", "tpm", "shared_tmp", "session_bus", "wayland", "locale", "pid_limit", "ca_bundle", "machine_id"})
         self.assertIn("https_proxy", data["observations"]["env_present"])
         self.assertEqual(data["checks"]["ssh_agent"]["status"], "fail")
 
@@ -130,19 +130,20 @@ class RuntimeProbeTest(unittest.TestCase):
                 listener.listen(1)
                 self.assertEqual(probe.wayland_check(env)["status"], "pass")
 
-    def test_private_tmp_and_device_access(self):
-        tmp = SimpleNamespace(st_uid=0, st_mode=0o41777)
+    def test_shared_tmp_and_device_access(self):
+        # Host root-owned /tmp maps to overflowuid (65534) under --userns=keep-id.
+        tmp = SimpleNamespace(st_uid=65534, st_mode=0o41777)
         host = {"tmp_identity": [42, 1], "gpu": ["renderD129", "kfd"], "tpm": True}
-        actual = {**host, "tmp_identity": [43, 1]}
+        actual = {**host}
         checks = probe.resource_checks(tmp, True, actual, host)
         self.assertEqual({v["status"] for v in checks.values()}, {"pass"})
         for reason, info, mount, observed in [
-            ("same device/inode", tmp, True, host), ("not mounted", tmp, False, actual),
-            ("not root", SimpleNamespace(st_uid=1000, st_mode=0o41777), True, actual),
-            ("no sticky bit", SimpleNamespace(st_uid=0, st_mode=0o40777), True, actual),
+            ("different device/inode", tmp, True, {**host, "tmp_identity": [43, 1]}),
+            ("not mounted", tmp, False, actual),
+            ("no sticky bit", SimpleNamespace(st_uid=65534, st_mode=0o40777), True, actual),
         ]:
             with self.subTest(reason=reason):
-                self.assertEqual(probe.resource_checks(info, mount, observed, host)["private_tmp"]["status"], "fail")
+                self.assertEqual(probe.resource_checks(info, mount, observed, host)["shared_tmp"]["status"], "fail")
         missing = {**actual, "gpu": ["renderD129"], "tpm": False}
         checks = probe.resource_checks(tmp, True, missing, host)
         self.assertEqual(checks["gpu"]["status"], "fail")

@@ -5,7 +5,8 @@ app=${1:?expected app name}
 case $app in antigravity|chatgpt|claude) ;; *) exit 2 ;; esac
 image=${2:-localhost/$app-desktop:latest}
 source "$(dirname -- "$0")/podman-desktop-runtime.sh"
-work=$(mktemp -d /tmp/desktop-workspace.XXXXXXXX)
+# Place the external workspace outside $HOME, $XDG_RUNTIME_DIR, and host /tmp.
+work=$(mktemp -d /var/tmp/desktop-workspace.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/shared"
 file="$work/shared/workspace sample.txt"

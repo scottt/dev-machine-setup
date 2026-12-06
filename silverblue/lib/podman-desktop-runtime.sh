@@ -118,7 +118,8 @@ desktop_machine_id_options() {
 }
 
 desktop_podman_options() {
-	local home runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache login shell
+	local home home_alias runtime workspaces="${1:-}" app="${2:-desktop}" path canonical cache login shell
+	local -A mounted_media=()
 	home="$(realpath -e -- "$HOME")" || return
 	runtime="$(realpath -e -- "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}")" || return
 	if [[ "$(stat -c %u -- "$home")" != "$(id -u)" ||
@@ -143,9 +144,9 @@ desktop_podman_options() {
 		# Match Distrobox and Toolbx device visibility while retaining the
 		# desktop user's host UID and supplementary groups.
 		--privileged --group-add keep-groups --volume /dev:/dev:rslave
-		--mount "type=bind,src=$home,dst=$home"
-		--mount "type=bind,src=$runtime,dst=$runtime"
-		--tmpfs "/tmp:rw,mode=1777"
+		--mount "type=bind,src=$home,dst=$home,bind-propagation=rslave"
+		--mount "type=bind,src=$runtime,dst=$runtime,bind-propagation=rslave"
+		--mount "type=bind,src=/tmp,dst=/tmp,bind-propagation=rslave"
 		--workdir "$home" --env "HOME=$home" --env "XDG_RUNTIME_DIR=$runtime"
 		--env "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$runtime/bus}"
 		--env DEVSETUP_DIRECT_PODMAN=1
@@ -158,6 +159,14 @@ desktop_podman_options() {
 		--env WAYLAND_DISPLAY --env DISPLAY --env XAUTHORITY
 		--env XDG_CURRENT_DESKTOP --env XDG_SESSION_TYPE
 	)
+	# On OSTree systems like Silverblue, /home symlinks to /var/home while
+	# container images keep /home as a separate directory. Bind the canonical
+	# home at the host's /home alias too so /home/<user> paths resolve.
+	home_alias="/home/$login"
+	if [[ "$home" != "$home_alias" && -d "$home_alias" ]] &&
+		[[ "$(realpath -e -- "$home_alias" 2>/dev/null || true)" == "$home" ]]; then
+		desktop_options+=(--mount "type=bind,src=$home,dst=$home_alias,bind-propagation=rslave")
+	fi
 	desktop_ssh_agent_options "$runtime"
 	desktop_asset_options "$home"
 	desktop_trust_options
@@ -183,19 +192,27 @@ desktop_podman_options() {
 		# Older Fontconfig configurations also search this legacy user cache.
 		desktop_options+=(--tmpfs "$home/.fontconfig:ro,notmpcopyup")
 	fi
-	if [[ -n "${DISPLAY:-}" && -d /tmp/.X11-unix ]]; then
-		desktop_options+=(--mount "type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,ro")
-	fi
 	for path in /run/dbus/system_bus_socket /run/systemd/journal/socket /run/systemd/journal/dev-log; do
 		if [[ -S "$path" ]]; then desktop_options+=(--volume "$path:$path:ro"); fi
 	done
 	if [[ -d /run/udev/data ]]; then
 		desktop_options+=(--volume /run/udev/data:/run/udev/data:ro)
 	fi
-	# Follow host automounts under the desktop's removable-media directory.
-	if [[ -d /run/media ]]; then
-		desktop_options+=(--volume /run/media:/run/media:rslave)
-	fi
+	# Match Toolbx removable-media and external mount visibility with
+	# host-to-guest mount propagation, preserving OSTree's /media -> /run/media
+	# and /mnt -> /var/mnt aliases.
+	for path in /media /run/media /mnt; do
+		[[ -d "$path" ]] || continue
+		canonical="$(realpath -e -- "$path")" || continue
+		if [[ -z "${mounted_media[$path]:-}" ]]; then
+			desktop_options+=(--volume "$canonical:$path:rslave")
+			mounted_media["$path"]=1
+		fi
+		if [[ "$canonical" != "$path" && -z "${mounted_media[$canonical]:-}" ]]; then
+			desktop_options+=(--volume "$canonical:$canonical:rslave")
+			mounted_media["$canonical"]=1
+		fi
+	done
 	if [[ -d /run/libvirt ]]; then
 		desktop_options+=(--volume /run/libvirt:/run/libvirt:ro)
 	fi
@@ -207,9 +224,10 @@ desktop_podman_options() {
 				printf 'Invalid desktop workspace: %s\n' "$path" >&2
 				return 1
 			fi
-			[[ "$canonical" != "$home" && "$canonical" != "$home/"* ]] || continue
+			[[ "$canonical" != "$home" && "$canonical" != "$home/"* &&
+				"$canonical" != /tmp && "$canonical" != /tmp/* ]] || continue
 			if [[ "$(stat -c %u -- "$canonical")" != "$(id -u)" ||
-				"$home/" == "$canonical/"* || "$runtime/" == "$canonical/"* ]]; then
+				"$home/" == "$canonical/"* || "$runtime/" == "$canonical/"* || "/tmp/" == "$canonical/"* ]]; then
 				printf 'Desktop workspace must be user-owned and outside the session paths: %s\n' "$path" >&2
 				return 1
 			fi

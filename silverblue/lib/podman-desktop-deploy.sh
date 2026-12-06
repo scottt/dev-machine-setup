@@ -197,8 +197,8 @@ desktop_launch() (
 		return 1
 	fi
 	desktop_podman_options "$directory/workspaces" "${app_id%-desktop}"
-	# Chromium publishes tray icon paths over D-Bus. GNOME must be able to
-	# read them through the session runtime mount while /tmp stays private.
+	# Keep app-created temp files (including Chromium tray icons published over
+	# D-Bus) in a host-readable per-instance directory cleaned up on exit.
 	desktop_temp="$(mktemp -d -- "$desktop_runtime_dir/$app_id.XXXXXX")"
 	trap 'if [[ ! "$(desktop_running_id)" ]]; then rm -rf -- "$desktop_temp"; fi' EXIT
 	desktop_options+=(--env "TMPDIR=$desktop_temp")

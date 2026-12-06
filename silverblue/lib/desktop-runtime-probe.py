@@ -30,7 +30,7 @@ MOUNT_POINTS = (
     "/usr/local/share/fonts/host-system", "/usr/local/share/fonts/host-local",
     "/usr/local/share/themes", "/usr/local/share/icons", "/etc/localtime",
     "/usr/share/fonts", "/usr/share/themes", "/usr/share/icons",
-    "/run/udev/data", "/run/media", "/run/libvirt", "/etc/machine-id", "/var/lib/dbus/machine-id",
+    "/run/udev/data", "/media", "/run/media", "/mnt", "/var/mnt", "/run/libvirt", "/etc/machine-id", "/var/lib/dbus/machine-id",
     "/run/systemd/journal/socket", "/run/systemd/journal/dev-log",
     "/etc/pki/ca-trust/extracted", "/etc/pki/tls/certs", "/etc/ssl/certs",
 )
@@ -201,11 +201,11 @@ def resource_observations(tmp):
 def resource_checks(tmp, mounted_tmp, resources, host):
     if host is None:
         return {key: result("unobserved", "host resource reference not supplied")
-                for key in ("private_tmp", "gpu", "tpm")}
-    private = (mounted_tmp and tmp.st_uid == 0 and stat.S_IMODE(tmp.st_mode) == 0o1777
-               and resources["tmp_identity"] != host["tmp_identity"])
-    checks = {"private_tmp": result("pass", "separate root-owned sticky /tmp mount")
-              if private else result("fail", "private root-owned mode 1777 /tmp mount required")}
+                for key in ("shared_tmp", "gpu", "tpm")}
+    shared = (mounted_tmp and stat.S_IMODE(tmp.st_mode) == 0o1777
+              and resources["tmp_identity"] == host["tmp_identity"])
+    checks = {"shared_tmp": result("pass", "host sticky /tmp mount shared with guest")
+              if shared else result("fail", "host mode 1777 /tmp mount required")}
     if not host["gpu"]:
         checks["gpu"] = result("unobserved", "host has no accessible render or compute node")
     elif set(host["gpu"]).issubset(resources["gpu"]):

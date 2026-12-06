@@ -219,7 +219,7 @@ printf '%s\\n' "${desktop_options[@]}"
                     "runtime-test",
                     str(LIB / "podman-desktop-runtime.sh"),
                 ],
-                env={**os.environ, "HOME": directory, "XDG_RUNTIME_DIR": directory, "SSH_AUTH_SOCK": ""},
+                env={**os.environ, "HOME": directory, "XDG_RUNTIME_DIR": directory, "SSH_AUTH_SOCK": "", "DISPLAY": ":0"},
                 check=True,
                 capture_output=True,
                 text=True,
@@ -230,6 +230,20 @@ printf '%s\\n' "${desktop_options[@]}"
         pairs = list(zip(options, options[1:]))
         for key in ("TZ", "LANG", "LANGUAGE", "LC_ALL", "LC_TIME", "LC_CTYPE", "LC_MESSAGES"):
             self.assertIn(("--env", key), pairs)
+        resolved = str(Path(directory).resolve())
+        for path in (resolved, "/tmp"):
+            self.assertIn(("--mount", f"type=bind,src={path},dst={path},bind-propagation=rslave"), pairs)
+        self.assertFalse(any(flag == "--tmpfs" and value.startswith("/tmp:") for flag, value in pairs))
+        self.assertFalse(any("/tmp/.X11-unix" in value for value in options))
+        expected_media = set()
+        for mount in ("/media", "/run/media", "/mnt"):
+            if Path(mount).is_dir():
+                canonical = str(Path(mount).resolve())
+                expected_media.add(("--volume", f"{canonical}:{mount}:rslave"))
+                if canonical != mount:
+                    expected_media.add(("--volume", f"{canonical}:{canonical}:rslave"))
+        for expected in expected_media:
+            self.assertIn(expected, pairs)
         self.assertEqual(options[options.index("--volume") + 1], "/dev:/dev:rslave")
         self.assertEqual(options[options.index("--group-add") + 1], "keep-groups")
         self.assertFalse(any(option.startswith("--shm-size") for option in options))

@@ -17,7 +17,7 @@ APPS = ("antigravity", "chatgpt", "claude")
 BACKENDS = ("legacy", "direct")
 PROBE = Path(__file__).with_name("desktop-runtime-probe.py")
 CHECKS = {"font_return", "font_bopomofo", "font_cjk", "ssh_agent", "timezone",
-          "private_tmp", "session_bus", "wayland", "gpu", "tpm", "locale", "pid_limit", "ca_bundle", "machine_id"}
+          "shared_tmp", "session_bus", "wayland", "gpu", "tpm", "locale", "pid_limit", "ca_bundle", "machine_id"}
 SCOPES = ("configured", "entrypoint_process", "app_process", "desktop_user_exec")
 ELECTRON_NAMES = {
     "antigravity": {"antigravity"},
@@ -34,7 +34,7 @@ SYSTEM_PATHS = set("""
 /usr/local/share/fonts/host-local /usr/local/share/fonts/host-system
 /usr/lib/fontconfig/cache /var/cache/fontconfig
 /usr/share/themes /usr/share/icons /usr/local/share/themes /usr/local/share/icons /etc/localtime /run/udev
-/etc/hosts /etc/resolv.conf /etc/hostname /etc/machine-id /var/lib/dbus/machine-id /run/media /mnt /media
+/etc/hosts /etc/resolv.conf /etc/hostname /etc/machine-id /var/lib/dbus/machine-id /run/media /mnt /var/mnt /media
 /run/udev/data /run/libvirt /run/systemd/journal /run/systemd/journal/socket /run/systemd/journal/dev-log
 /run/systemd/system /var/log/journal /run/log/journal
 /etc/pki/ca-trust/extracted /etc/pki/tls/certs /etc/ssl/certs
@@ -56,6 +56,11 @@ def path_label(path):
             return label
         if Path(path).is_relative_to(directory):
             return f"{label}/<child>"
+    try:
+        if Path(path).resolve() == home:
+            return "$HOME_ALIAS"
+    except OSError:
+        pass
     return "<other>"
 
 
