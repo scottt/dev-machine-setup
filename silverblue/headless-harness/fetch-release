@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fetch a qualified image and select its host executable for new CLI launches.
 set -euo pipefail
-[[ $# == 3 && ( $1 == claude || $1 == codex ) && $2 == --from && $3 != -* && -n $3 ]] || {
-    echo 'usage: fetch-release {codex|claude} --from HOST' >&2
+[[ $# == 3 && ( $1 == claude || $1 == codex || $1 == agy ) && $2 == --from && $3 != -* && -n $3 ]] || {
+    echo 'usage: fetch-release {codex|claude|agy} --from HOST' >&2
     exit 2
 }
 app=$1

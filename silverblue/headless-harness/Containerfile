@@ -1,6 +1,7 @@
 FROM scratch
 ARG APP
 ARG VERSION
-ARG SHA256
-LABEL org.opencontainers.image.title="$APP" org.opencontainers.image.version="$VERSION" devsetup.upstream.sha256="$SHA256"
+ARG CHECKSUM_TYPE
+ARG CHECKSUM
+LABEL org.opencontainers.image.title="$APP" org.opencontainers.image.version="$VERSION" devsetup.upstream.${CHECKSUM_TYPE}="$CHECKSUM"
 COPY payload/ /opt/harness/

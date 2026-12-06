@@ -204,7 +204,7 @@ app_can_auto_stop() { [ "${AUTO_STOP-no}" = yes ]; }
 set -eu
 case "$*" in
   "image inspect localhost/chatgpt-desktop:latest"|"image inspect localhost/claude-desktop:latest"|"image inspect localhost/antigravity-desktop:latest") echo image ;;
-  "image inspect localhost/headless-codex:candidate"|"image inspect localhost/headless-claude:candidate") echo candidate ;;
+  "image inspect localhost/headless-codex:candidate"|"image inspect localhost/headless-claude:candidate"|"image inspect localhost/headless-agy:candidate") echo candidate ;;
   "image inspect --format {{.Id}} localhost/headless-codex:candidate") printf '%064d\\n' 2 ;;
   "image inspect --format {{.Id}} localhost/chatgpt-desktop:latest"|"image inspect --format {{.Id}} localhost/claude-desktop:latest") printf '%064d\\n' 1 ;;
   "save "*) echo archive ;;
@@ -217,6 +217,7 @@ esac
                 ("podman image inspect localhost/claude-desktop:latest", "image"),
                 ("podman image inspect localhost/antigravity-desktop:latest", "image"),
                 ("podman image inspect localhost/headless-codex:candidate", "candidate"),
+                ("podman image inspect localhost/headless-agy:candidate", "candidate"),
                 ("podman image inspect localhost/headless-claude:candidate", "candidate"),
                 (f"podman save {1:064d}", "archive"),
                 (f"podman save {2:064d}", "archive"),

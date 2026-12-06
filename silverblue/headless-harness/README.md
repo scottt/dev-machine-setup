@@ -1,22 +1,35 @@
-# OCI-delivered Codex and Claude CLIs
+# OCI-delivered Codex, Claude and Antigravity CLIs
 
-The two scratch images carry upstream Linux x86-64 releases. Podman builds and
+The scratch images carry upstream Linux x86-64 releases. Podman builds and
 extracts them. The executables run as the desktop user on the host, with the
 usual shell, worktrees, tools, plugins, session state and credentials.
 The release image contains only the vendor payload. Codex includes its
 code-mode host, exec server, ripgrep and resources.
 
+## Migrating agy from Homebrew
+
+Refresh the timer installation on the build host first, then on each client
+as described below. Refresh the restricted SSH image server on the build
+host as well if it uses an installed copy of `desktop-app-serve`.
+Antigravity uses Google's Linux x86-64 release manifest and verifies the
+archive with SHA-512. Qualification checks its version and print mode.
+The launcher disables background self-updates.
+
+After activation, run `hash -r`, confirm `command -v agy` resolves to
+`~/.local/bin/agy`, and check `agy --version`. You can then retire the
+Homebrew copy with `brew uninstall --cask antigravity-cli`.
+
 ## Scheduled packaging on the build host
 
-Run `./install-update-timers` as the desktop user on the build host. It installs two
-independent systemd user timers, enables them and runs both preparation jobs
+Run `./install-update-timers` as the desktop user on the build host. It installs three
+independent systemd user timers, enables them and runs all three preparation jobs
 once. Each checks daily between 04:30 and 05:00 host time and catches up a
 missed run. Codex follows the published GitHub release for the Linux x86-64
 package. Claude follows Anthropic's `latest` channel, the channel used by
 our former Homebrew cask. [Codex releases](https://github.com/openai/codex/releases)
 · [Claude release channels](https://code.claude.com/docs/en/setup#release-channels)
 
-The job obtains the upstream SHA-256, builds a missing OCI image, and stages
+The job obtains the upstream checksum, builds a missing OCI image, and stages
 it by immutable image ID. It checks the local image labels against upstream
 metadata even on a cache hit. With a disposable home it checks the Codex
 protocol schema for the thread and relay methods we use, or the Claude CLI
@@ -31,7 +44,7 @@ previous candidate. The checked-in
 ```bash
 systemctl --user list-timers 'headless-harness-update@*.timer'
 journalctl --user -u headless-harness-update@codex.service
-app=codex  # or claude
+app=codex  # or claude / agy
 candidate="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app/candidate.json"
 jq . "$candidate"
 id=$(jq -er .imageId "$candidate")
@@ -51,7 +64,7 @@ systemctl --user list-timers 'harness-cli-sync@*.timer'
 journalctl --user -u harness-cli-sync@codex.service -u harness-cli-sync@claude.service
 ```
 
-The installer runs both sync jobs immediately. Each timer checks again
+The installer runs all three sync jobs immediately. Each timer checks again
 between 06:00 and 06:30 local time and catches up a missed run. It fetches
 a missing image by immutable ID, stages the host payload and activates it for
 new shell invocations through `~/.local/bin`. Put that directory first on
@@ -105,7 +118,7 @@ id=$(podman image inspect --format '{{.Id}}' localhost/headless-claude:2.1.332)
 ```
 
 Use `codex` and its version from [releases.json](releases.json) for the
-other image. Build verifies the locked upstream SHA-256 before creating the
+other image. Build verifies the locked upstream checksum before creating the
 image. Stage can also take an explicit local image reference after the app name,
 for example one loaded with `podman load`. It copies the payload through a
 stopped container, runs a version probe with a disposable home, and publishes

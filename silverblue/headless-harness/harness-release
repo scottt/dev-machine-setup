@@ -2,10 +2,10 @@
 # Build an OCI carrier, stage its payload on this host, or select a staged release.
 set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
-usage() { die "usage: harness-release {build|stage|activate} {codex|claude} [release-lock-for-build|local-image-for-stage|image-id-for-activate]"; }
+usage() { die "usage: harness-release {build|stage|activate} {codex|claude|agy} [release-lock-for-build|local-image-for-stage|image-id-for-activate]"; }
 [[ $# -ge 2 && $# -le 3 ]] || usage
 action=$1 app=$2
-case $app in codex|claude) ;; *) usage ;; esac
+case $app in codex|claude|agy) ;; *) usage ;; esac
 [[ $(uname -sm) == 'Linux x86_64' ]] || die 'Release locks target Linux x86-64.'
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
 lock="$dir/releases.json"
@@ -16,19 +16,24 @@ root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness/$app"
 case $action in
 build)
     url=$(jq -er --arg app "$app" '.[$app].url' "$lock")
-    sha=$(jq -er --arg app "$app" '.[$app].sha256' "$lock")
+    checksum=sha256
+    if [[ $app == agy ]]; then checksum=sha512; fi
+    sha=$(jq -er --arg app "$app" --arg checksum "$checksum" '.[$app][$checksum]' "$lock")
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
     mkdir -p "$work/context/payload/bin"
     curl --fail --location --silent --show-error --retry 2 "$url" -o "$work/download"
-    printf '%s  %s\n' "$sha" "$work/download" | sha256sum --check --status || die 'Upstream checksum mismatch.'
+    printf '%s  %s\n' "$sha" "$work/download" | "${checksum}sum" --check --status || die 'Upstream checksum mismatch.'
     if [[ $app == codex ]]; then
         tar --extract --zstd --no-same-owner -f "$work/download" -C "$work/context/payload"
+    elif [[ $app == agy ]]; then
+        tar -xzOf "$work/download" antigravity > "$work/context/payload/bin/agy"
+        chmod 755 "$work/context/payload/bin/agy"
     else
         install -m755 "$work/download" "$work/context/payload/bin/claude"
     fi
     podman build --pull=never --network=none --format oci --build-arg "APP=$app" \
-        --build-arg "VERSION=$version" --build-arg "SHA256=$sha" \
+        --build-arg "VERSION=$version" --build-arg "CHECKSUM_TYPE=$checksum" --build-arg "CHECKSUM=$sha" \
         -t "$image" -f "$dir/Containerfile" "$work/context"
     ;;
 stage)
@@ -63,7 +68,7 @@ stage)
             done
         fi
         reported=$(env -i HOME="$work/home" PATH=/usr/bin:/bin "$exe" --version)
-        case "$app:$reported" in "claude:$release_version (Claude Code)"|"codex:codex-cli $release_version") ;; *) die "Unexpected version: $reported" ;; esac
+        case "$app:$reported" in "agy:$release_version"|"claude:$release_version (Claude Code)"|"codex:codex-cli $release_version") ;; *) die "Unexpected version: $reported" ;; esac
         printf '%s\n' "$labels" > "$work/payload/oci-labels.json"
         mv -T -- "$work/payload" "$dest"
     fi
@@ -85,6 +90,7 @@ activate)
     # Resolve current once per invocation. Worker helpers live beside this exact executable.
     printf '%s\n' '#!/usr/bin/env bash' 'set -eu' > "$work/launch"
     if [[ $app == claude ]]; then echo 'export DISABLE_AUTOUPDATER=1' >> "$work/launch"; fi
+    if [[ $app == agy ]]; then echo 'export AGY_CLI_DISABLE_AUTO_UPDATE=1' >> "$work/launch"; fi
     # Expand $exe and the arguments in the installed launcher.
     # shellcheck disable=SC2016
     printf 'exe=$(readlink -e -- %q)\nexec "$exe" "$@"\n' "$root/current/bin/$app" >> "$work/launch"

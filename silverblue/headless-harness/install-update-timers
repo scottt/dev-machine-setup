@@ -27,5 +27,5 @@ else
 fi
 install -m644 "$unit@"{.service,.timer} "$units/"
 systemctl --user daemon-reload
-systemctl --user enable --now "$unit@"{claude,codex}.timer
-systemctl --user start "$unit@"{claude,codex}.service
+systemctl --user enable --now "$unit@"{claude,codex,agy}.timer
+systemctl --user start "$unit@"{claude,codex,agy}.service

@@ -8,5 +8,10 @@
     "version": "2.1.332",
     "url": "https://downloads.claude.ai/claude-code-releases/2.1.332/linux-x64/claude",
     "sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026"
+  },
+  "agy": {
+    "version": "1.5.25",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.25-4542227695927296/linux-x64/cli_linux_x64.tar.gz",
+    "sha512": "b14aeb6be86ba4111ed327e18c6b7b624bb17d34dbf9d72b9e3abb77af7caf1108a45fe6f480764f1e95adeb684bc4112642bc0ce4d5a7637a6eef74edf85e0a"
   }
 }

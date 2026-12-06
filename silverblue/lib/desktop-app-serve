@@ -15,7 +15,7 @@
 set -euo pipefail
 
 images=(localhost/chatgpt-desktop:latest localhost/claude-desktop:latest localhost/antigravity-desktop:latest
-	localhost/headless-codex:candidate localhost/headless-claude:candidate)
+	localhost/headless-codex:candidate localhost/headless-claude:candidate localhost/headless-agy:candidate)
 
 deny() {
 	printf 'desktop-app-serve: not allowed: %s\n' "${SSH_ORIGINAL_COMMAND:-(interactive login)}" >&2

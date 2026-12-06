@@ -28,6 +28,15 @@ def version(text):
 
 
 def discover(app):
+    if app == "agy":
+        manifest = json.loads(fetch("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"))
+        ver = version(manifest["version"])
+        prefix = f"https://storage.googleapis.com/antigravity-public/antigravity-cli/{ver}-"
+        if not re.fullmatch(re.escape(prefix) + r"[0-9]+/linux-x64/cli_linux_x64\.tar\.gz", manifest["url"]):
+            raise ValueError("Unexpected Antigravity release URL.")
+        if not re.fullmatch(r"[0-9a-f]{128}", manifest["sha512"]):
+            raise ValueError("Invalid Antigravity SHA-512.")
+        return {key: manifest[key] for key in ("version", "url", "sha512")}
     if app == "claude":
         ver = version(fetch(f"{CLAUDE}/latest").strip())
         manifest = json.loads(fetch(f"{CLAUDE}/{ver}/manifest.json"))
@@ -54,7 +63,12 @@ def discover(app):
 
 def qualify(app, exe, home):
     env = dict(HOME=str(home), PATH="/usr/bin:/bin", DISABLE_AUTOUPDATER="1")
-    if app == "claude":
+    if app == "agy":
+        env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1"
+        help_text = subprocess.check_output([exe, "--help"], cwd=home, env=env, text=True, stderr=subprocess.STDOUT)
+        if "--print " not in help_text:
+            raise ValueError("Antigravity lacks noninteractive print mode.")
+    elif app == "claude":
         help_text = subprocess.check_output([exe, "--help"], cwd=home, env=env, text=True)
         if any(flag not in help_text for flag in ("--bg,", "--remote-control [", "attach <")):
             raise ValueError("Claude lacks a required background, attachment or Remote Control command.")
@@ -93,10 +107,11 @@ def prepare(app, root):
     if last_candidate is not None:
         known.append(last_candidate)
     ver = release["version"]
+    checksum = "sha512" if app == "agy" else "sha256"
     for previous in known:
         if tuple(map(int, ver.split("."))) < tuple(map(int, previous["version"].split("."))):
             raise ValueError(f"Upstream {ver} is older than recorded {previous['version']}.")
-        if previous["version"] == ver and previous["sha256"] != release["sha256"]:
+        if previous["version"] == ver and previous[checksum] != release[checksum]:
             raise ValueError(f"Upstream checksum changed for {app} {ver}.")
     image = f"localhost/headless-{app}:{ver}"
     package = HERE / "harness-release"
@@ -111,8 +126,8 @@ def prepare(app, root):
             raise RuntimeError(f"Could not query the Podman image store (exit {exists}).")
         [info] = json.loads(subprocess.check_output(["podman", "image", "inspect", image]))
         labels = info["Labels"]
-        if (labels["devsetup.upstream.sha256"], labels["org.opencontainers.image.version"],
-            labels["org.opencontainers.image.title"]) != (release["sha256"], ver, app):
+        if (labels[f"devsetup.upstream.{checksum}"], labels["org.opencontainers.image.version"],
+            labels["org.opencontainers.image.title"]) != (release[checksum], ver, app):
             raise ValueError(f"Metadata of local image {image} differs from the upstream release.")
         image_id = info["Id"].removeprefix("sha256:")
         path = Path(subprocess.check_output([package, "stage", app, image_id], text=True).strip())
@@ -130,7 +145,7 @@ def prepare(app, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", choices=("claude", "codex"))
+    parser.add_argument("app", choices=("agy", "claude", "codex"))
     app = parser.parse_args().app
     root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "headless-harness" / app
     root.mkdir(parents=True, exist_ok=True)
