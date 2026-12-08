@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(dirname "$(realpath "$0")")
+work=$(mktemp -d /tmp/firefox-decode.XXXXXXXX)
+echo "Test files and logs: $work"
+cp "$here/playback.html" "$work/"
+mkdir "$work/profile"
+cat >"$work/profile/user.js" <<'PREFS'
+user_pref("browser.dom.window.dump.enabled", true);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+PREFS
+
+clip() {
+    local output=$1
+    shift
+    ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=640x360:rate=30 \
+        -t 2 -threads 4 "$@" "$work/$output"
+}
+clip h264.mp4 -c:v libopenh264
+clip vp9.webm -c:v libvpx-vp9
+clip av1.webm -c:v libaom-av1 -cpu-used 8
+
+flatpak run --instance-id-fd=3 --filesystem="$work" \
+    --env=MOZ_LOG=PlatformDecoderModule:5 --env=LIBVA_TRACE="$work/va.trace" \
+    org.mozilla.firefox --no-remote --profile "$work/profile" \
+    "file://$work/playback.html" 3>"$work/instance" >"$work/playback.log" 2>&1 &
+launcher=$!
+cleanup() {
+    if [[ -s "$work/instance" ]]; then
+        flatpak kill "$(cat "$work/instance")" 2>/dev/null || true
+    fi
+    wait "$launcher" || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for ((i=0; i<120; i++)); do
+    if grep -qE '^TEST (PASSED|FAILED)$' "$work/playback.log"; then
+        grep -E '^RESULT |^FAIL |^TEST |has been initialized - description:.*video decoder' "$work/playback.log"
+        grep -qx 'TEST PASSED' "$work/playback.log"
+        exit
+    fi
+    if ! kill -0 "$launcher" 2>/dev/null; then break; fi
+    sleep 0.5
+done
+echo "Playback did not finish. See $work/playback.log" >&2
+exit 1

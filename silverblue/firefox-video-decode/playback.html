@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Firefox local codec playback test</title>
+<video muted playsinline></video>
+<script>
+async function playClip(video, name) {
+  dump("START " + name + "\n");
+  await new Promise((resolve, reject) => {
+    video.onended = resolve;
+    video.onerror = () => reject(new Error(video.error.message));
+    video.src = name;
+    video.play().catch(reject);
+  });
+  const {totalVideoFrames, droppedVideoFrames} = video.getVideoPlaybackQuality();
+  dump("RESULT " + JSON.stringify({
+    name, seconds: video.currentTime, frames: totalVideoFrames, dropped: droppedVideoFrames
+  }) + "\n");
+  if (video.currentTime < 1.99 || totalVideoFrames <= droppedVideoFrames) {
+    throw new Error("expected two seconds of playback and at least one presented frame");
+  }
+}
+
+(async () => {
+  const video = document.querySelector("video");
+  let passed = true;
+  for (const name of ["h264.mp4", "vp9.webm", "av1.webm"]) {
+    try {
+      await playClip(video, name);
+    } catch (error) {
+      dump("FAIL " + name + " " + error + "\n");
+      passed = false;
+    }
+  }
+  dump("TEST " + (passed ? "PASSED" : "FAILED") + "\n");
+})();
+</script>
