@@ -14,19 +14,24 @@ import subprocess
 # Keep substitutions the same size so offsets for packed and unpacked
 # resources stay valid. Match counts are checked against verified builds.
 # Changes to the upstream UI must be reviewed before a new image is published.
-RULES = (
+IDENT = rb"[a-zA-Z_$][a-zA-Z0-9_$]*"
+COMMON_RULES = (
     (
         "start remote discovery",
-        rb't=[is]\("1042620455"\)\|\|[ls]',
-        rb"t=!0",
+        rb'(?<![\w$])(' + IDENT + rb')=' + IDENT + rb'\("1042620455"\)\|\|' + IDENT + rb'(?=,)',
+        rb"\1=!0",
         1,
     ),
     (
         "show remote controls when the service is available",
-        rb"return [lst]&&\(e\?\.available\?\?!0\)&&e\?\.accessRequired!==!0",
-        rb"return (e?.available??!0)&&e?.accessRequired!==!0",
+        rb"(\(\{remoteControlConnectionsState:(?P<state>" + IDENT
+        + rb"),slingshotEnabled:(?P<flag>" + IDENT + rb")\}\)\{return )"
+        rb"(?P=flag)&&(?P<checks>\((?P=state)\?\.available\?\?!0\)&&(?P=state)\?\.accessRequired!==!0)(?=\})",
+        rb"\1\g<checks>",
         6,
     ),
+)
+LEGACY_TAB_RULES = (
     (
         "show the outbound tab",
         rb"(t[NT])=\(0,[BW]\.Zj\)\(e[IB]\.K0\)",
@@ -40,6 +45,29 @@ RULES = (
         2,
     ),
 )
+SHARED_TAB_RULE = (
+    "show the outbound tab in the shared page/search list",
+    rb"(\(" + IDENT + rb"\|\|0\))&&!" + IDENT + rb"\(" + IDENT + rb"," + IDENT
+    + rb'\.K0\)(&&' + IDENT + rb'\.push\("access-other-devices"\))',
+    rb"\1\2",
+    2,
+)
+ALL_RULES = COMMON_RULES + LEGACY_TAB_RULES + (SHARED_TAB_RULE,)
+
+
+def validate_counts(counts):
+    errors = []
+    # The shared list replaced both legacy call sites. Reject mixed layouts.
+    tab_rules = (SHARED_TAB_RULE,) if counts[SHARED_TAB_RULE[0]] else LEGACY_TAB_RULES
+    active = COMMON_RULES + tab_rules
+    for rule in ALL_RULES:
+        label, _, _, expected = rule
+        if rule not in active:
+            expected = 0
+        if counts[label] != expected:
+            errors.append(f"{label}: expected {expected} matches, found {counts[label]}")
+    if errors:
+        raise ValueError("; ".join(errors))
 
 
 def resolve_renderer_archive(archive):
@@ -104,16 +132,14 @@ def patch_archive(archive):
             start = assets_start + int(entry["offset"])
             original = data[start:start + entry["size"]]
             patched = original
-            for label, pattern, replacement, _ in RULES:
+            for label, pattern, replacement, _ in ALL_RULES:
                 patched, matches = padded_substitute(patched, pattern, replacement)
                 counts[label] += matches
             if patched != original:
                 update_integrity(entry, original, patched)
                 updates.append((path, start, patched))
 
-        for label, _, _, expected in RULES:
-            if counts[label] != expected:
-                raise ValueError(f"{label}: expected {expected} matches, found {counts[label]}")
+        validate_counts(counts)
 
         header = json.dumps(tree, ensure_ascii=False, separators=(",", ":")).encode()
         if len(header) != json_size:
