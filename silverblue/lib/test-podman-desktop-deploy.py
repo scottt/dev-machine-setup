@@ -181,6 +181,16 @@ esac
             self.log.read_text().splitlines(),
         )
 
+    def test_chrome_action_starts_app_once_and_reuses_container(self):
+        self.run_mode("--deploy", CANDIDATE="first")
+        self.run_mode("--launch-chrome", app_bundled_chrome="yes")
+        chrome = "exec -d test-desktop-gui google-chrome-stable --no-default-browser-check"
+        lines = self.log.read_text().splitlines()
+        self.assertIn("--entrypoint /usr/local/bin/test-gui first", lines[-3])
+        self.assertEqual(lines[-2:], [chrome, "wait test-desktop-gui"])
+        self.run_mode("--launch-chrome", app_bundled_chrome="yes", RUNNING="first")
+        self.assertEqual(self.log.read_text().splitlines(), lines + [chrome])
+
     def test_command_runs_in_active_container_with_stdin(self):
         self.run_mode("--exec", "tool", "--flag", RUNNING="first")
         self.assertIn("exec -i test-desktop-gui tool --flag", self.log.read_text().splitlines())

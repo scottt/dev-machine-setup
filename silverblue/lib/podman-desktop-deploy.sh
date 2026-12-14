@@ -100,6 +100,15 @@ desktop_install_launcher() (
 		*) printf '%s\n' "$line" ;;
 		esac
 	done < "$app_dir/$app_desktop_template" > "$new_entry"
+	if [[ "${app_bundled_chrome:-}" == yes ]]; then
+		cat >> "$new_entry" <<EOF
+Actions=Chrome;
+
+[Desktop Action Chrome]
+Name=Open Chrome for $app_name
+Exec="$script" --launch-chrome
+EOF
+	fi
 	chmod 644 "$new_entry" "$new_icon"
 	mv -fT -- "$new_icon" "$assets/$app_icon.png"
 	mv -fT -- "$new_entry" "$applications/$app_desktop_id.desktop"
@@ -214,7 +223,9 @@ desktop_pending() {
 }
 
 desktop_launch() (
-	local directory fd running desktop_temp
+	local directory fd running desktop_temp target="$1"
+	local chrome=(google-chrome-stable --no-default-browser-check)
+	shift
 	directory="$(desktop_state_dir)"
 	if [[ ! -f "$directory/images" ]]; then
 		log "run $app_id-install --deploy first"
@@ -226,8 +237,12 @@ desktop_launch() (
 	desktop_read_state
 	running="$(desktop_running_id)"
 	if [[ "$running" ]]; then
-		# A secondary invocation delivers a URL or activates the existing window.
-		podman exec -d "${app_id}-gui" "$app_entry" "$@" {fd}>&-
+		if [[ "$target" == chrome ]]; then
+			set -- "${chrome[@]}"
+		else
+			set -- "$app_entry" "$@"
+		fi
+		podman exec -d "${app_id}-gui" "$@" {fd}>&-
 		return
 	fi
 	if app_running; then
@@ -247,6 +262,9 @@ desktop_launch() (
 	# Podman's --init requires a private PID namespace.
 	podman run -d --rm --name "${app_id}-gui" "${desktop_options[@]}" \
 		--entrypoint "$app_entry" "$desktop_active" "$@" >/dev/null {fd}>&-
+	if [[ "$target" == chrome ]]; then
+		podman exec -d "${app_id}-gui" "${chrome[@]}" {fd}>&-
+	fi
 	flock -u "$fd"
 	# Desktop and systemd scopes may stop their children as soon as Exec exits.
 	# Keep the first launcher alive while leaving the lock free for callbacks.

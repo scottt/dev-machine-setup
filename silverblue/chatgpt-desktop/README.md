@@ -213,11 +213,21 @@ container and ChatGPT controls it through the ChatGPT Chrome extension:
 
 <https://learn.chatgpt.com/docs/chrome-extension>
 
-Install the extension in the Chrome profile used by the ChatGPT container.
-For direct Podman, open that browser with
-`./chatgpt-desktop-install --exec google-chrome-stable`. For a Distrobox
-installation, run `distrobox enter chatgpt` and then `google-chrome-stable`.
-Complete the extension setup in ChatGPT under **Settings → Computer Use**.
+Right-click **ChatGPT** in the app grid and choose **Open Chrome for ChatGPT**
+or run `./chatgpt-desktop-install --launch-chrome`. This starts ChatGPT if
+needed and opens Chrome in the same Podman container. On older installations,
+the command works immediately from this checkout. The menu action appears
+after the next deployment.
+
+Install the extension once in that browser and keep it open during browser
+tasks. **Installed** in preferences does not mean Chrome is connected.
+The host Chrome Flatpak uses a separate profile. If only the in-app browser
+appears, reopen bundled Chrome with the action above. Close it after use
+to allow unattended updates.
+
+For a Distrobox installation, run `distrobox enter chatgpt` and then
+`google-chrome-stable`.
+
 The direct launcher opens Chrome Web Store links in the bundled browser and
 uses your host's default browser for other external links.
 

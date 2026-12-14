@@ -25,6 +25,7 @@ app_guest_check="command -v flatpak-spawn >/dev/null && command -v google-chrome
 app_desktop_template="chatgpt-gui.desktop"
 app_desktop_id="chatgpt-chatgpt-gui"
 app_host_browser=yes
+app_bundled_chrome=yes
 app_auto_stop=yes
 app_process="ChatGPT" # /usr/lib/chatgpt/ChatGPT, the Electron main binary
 image="localhost/chatgpt-desktop:latest"

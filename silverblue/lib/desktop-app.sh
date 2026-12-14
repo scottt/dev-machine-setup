@@ -77,6 +77,9 @@ EOF
   --rollback   restore the previous direct Podman image from local storage
   --exec CMD   run a command in the active direct Podman container
 EOF
+		if [[ "${app_bundled_chrome:-}" == yes ]]; then
+			echo "  --launch-chrome  open bundled Chrome, starting $app_name if needed"
+		fi
 	fi
 }
 
@@ -432,9 +435,13 @@ update_pending() {
 desktop_app_main() {
 	local mode=install timer=yes force=no
 	if [[ -n "${app_entry:-}" ]]; then
+		if [[ "${app_bundled_chrome:-}" == yes && $# == 1 && $1 == --launch-chrome ]]; then
+			desktop_launch chrome
+			return
+		fi
 		if [[ "${1:-}" == --launch ]]; then
 			shift
-			desktop_launch "$@"
+			desktop_launch app "$@"
 			return
 		fi
 		if [[ "${1:-}" == --exec ]]; then
