@@ -62,6 +62,7 @@ PY
 if [[ $app == antigravity ]]; then
     podman run --rm "${desktop_options[@]}" --env ELECTRON_RUN_AS_NODE=1 \
         --entrypoint /opt/antigravity/antigravity "$image" -e '
+        if (process.execPath !== "/opt/antigravity/antigravity") throw Error(process.execPath);
         const child = require("node:child_process");
         const os = require("node:os");
         const account = os.userInfo();

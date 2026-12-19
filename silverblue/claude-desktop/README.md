@@ -120,7 +120,7 @@ install.
 
 ## Proposed SSH actions for Remote Control sessions
 
-Two possible Claude Desktop mods would let us work from the desktop while Claude
+Three possible Claude Desktop mods would let us work from the desktop while Claude
 runs on the build host. Revisit each proposal when Anthropic ships an equivalent action.
 
 1. **Start a CLI-attachable session over SSH.** From Desktop, choose an SSH
@@ -134,6 +134,11 @@ runs on the build host. Revisit each proposal when Anthropic ships an equivalent
    host, with the shell in its project directory or active worktree. For
    sessions started outside Desktop, an open design question is how to map
    the conversation to the user's SSH host alias and remote directory.
+3. **Wake a stopped session over SSH.** When a conversation shows the
+   "Remote Control disconnected" card, run `claude respawn <id>` on its host.
+   Desktop cannot restart a stopped worker itself, and a restart from the
+   host reconnects the same conversation.
+   [Test record](../headless-harness/README.md#stopped-workers-and-claude-desktop)
 
 ## Other machines on the LAN
 

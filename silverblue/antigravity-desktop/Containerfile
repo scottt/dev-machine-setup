@@ -32,6 +32,9 @@ RUN set -eu; \
     tar -xzf "$archive" -C /opt/antigravity --strip-components=1 \
       --no-same-owner --no-same-permissions; \
     rm "$archive"; \
+    if [ -x /opt/antigravity/antigravity-app ]; then \
+        mv /opt/antigravity/antigravity-app /opt/antigravity/antigravity; \
+    fi; \
     test -x /opt/antigravity/antigravity; \
     chmod 4755 /opt/antigravity/chrome-sandbox; \
     python3 -I /usr/local/libexec/antigravity-extract-icon.py \
