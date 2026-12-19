@@ -94,7 +94,13 @@ for data in ET.parse(sys.stdin).iterfind("repo:data", ns):
     if data.get("type") == "primary":
         print(data.find("repo:location", ns).get("href"))
 ')"
-	curl -fsSL "$base/$primary" | gzip -dc | python3 -I -c '
+	local decoder
+	case "$primary" in
+	*.zst) decoder=zstd ;;
+	*.gz) decoder=gzip ;;
+	*) echo "Unsupported RPM metadata compression: $primary" >&2; return 1 ;;
+	esac
+	curl -fsSL "$base/$primary" | "$decoder" -dc | python3 -I -c '
 import sys, xml.etree.ElementTree as ET
 ns = {"c": "http://linux.duke.edu/metadata/common"}
 for pkg in ET.parse(sys.stdin).iterfind("c:package", ns):

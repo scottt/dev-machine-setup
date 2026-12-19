@@ -48,7 +48,7 @@ LEGACY_TAB_RULES = (
 SHARED_TAB_RULE = (
     "show the outbound tab in the shared page/search list",
     rb"(\(" + IDENT + rb"\|\|0\))&&!" + IDENT + rb"\(" + IDENT + rb"," + IDENT
-    + rb'\.K0\)(&&' + IDENT + rb'\.push\("access-other-devices"\))',
+    + rb'\.K0?\)(&&' + IDENT + rb'\.push\("access-other-devices"\))',
     rb"\1\2",
     2,
 )

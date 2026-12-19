@@ -33,6 +33,14 @@ class RendererRulesTest(unittest.TestCase):
         self.assertEqual(patched.count(b'return ($state?.available??!0)&&$state?.accessRequired!==!0'), 6)
         self.assertEqual(patched.count(b'(ready||0)&&tabs.push("access-other-devices")'), 2)
 
+    def test_shared_list_short_flag(self):
+        short = self.shared.replace(b'flags.K0', b'flags.K')
+        source = b';'.join((self.common, short, short))
+        patched, counts = substitute(source)
+        patcher["validate_counts"](counts)
+        self.assertEqual(len(source), len(patched))
+        self.assertEqual(patched.count(b'(ready||0)&&tabs.push("access-other-devices")'), 2)
+
     def test_legacy_layout(self):
         source = b';'.join((self.common, self.legacy_tab, self.legacy_search, self.legacy_search))
         patched, counts = substitute(source)
@@ -48,6 +56,7 @@ class RendererRulesTest(unittest.TestCase):
     def test_unrelated_guards_are_preserved(self):
         for source in (
             self.common.split(b';')[1].replace(b'return n&&', b'return authorized&&'),
+            self.shared.replace(b'flags.K0', b'flags.K1'),
             self.shared.replace(b'access-other-devices', b'ssh'),
         ):
             self.assertEqual(substitute(source)[0], source)

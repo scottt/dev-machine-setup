@@ -87,6 +87,9 @@ Use `--deploy --force` to explicitly close it during deployment.
 
 ## Update
 
+The build host needs `zstd` and `gzip` to read the ChatGPT and Chrome RPM
+repository indexes.
+
 Updates are automatic. Install also enables a systemd user timer,
 `chatgpt-desktop-update.timer`, that runs `chatgpt-desktop-install --if-newer`
 daily at 02:30 CST (Asia/Taipei), shortly after OpenAI usually publishes. The
@@ -146,7 +149,8 @@ The patcher follows the availability helper’s named fields across minifier
 renames and preserves its service availability and access checks. It requires
 a complete set of matches for one of two settings layouts. Earlier releases
 have separate page and search checks. Releases `26.1209.21055-1` and
-`26.1209.21633-1` use two bundled copies of a shared tab list.
+`26.1209.21633-1` use two bundled copies of a shared tab list. In
+`26.1215.41732-1` the same list uses the shorter binding `K` in place of `K0`.
 
 Earlier tested RPMs include `26.1117.31558-1`, `26.1120.50957-1`, and
 `26.1201.41126-1`, which moved the renderer into `webview.asar`. If an upstream

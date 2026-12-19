@@ -53,6 +53,32 @@ desktop_app_main "$@"
 '''
 
 
+class RpmMetadataTests(unittest.TestCase):
+    def test_compressed_primary_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "repodata").mkdir()
+            for ext, encoder in (("gz", "gzip"), ("zst", "zstd")):
+                with self.subTest(ext=ext):
+                    name = f"primary.xml.{ext}"
+                    (root / "repodata/repomd.xml").write_text(
+                        '<repomd xmlns="http://linux.duke.edu/metadata/repo">'
+                        f'<data type="primary"><location href="{name}"/></data></repomd>'
+                    )
+                    index = b'<metadata xmlns="http://linux.duke.edu/metadata/common">' + (
+                        b'<package><name>app</name><version ver="10" rel="2"/></package>'
+                        b'<package><name>app</name><version ver="9" rel="1"/></package>'
+                        b'</metadata>'
+                    )
+                    (root / name).write_bytes(subprocess.check_output([encoder, "-c"], input=index))
+                    version = subprocess.check_output(
+                        ["bash", "-euo", "pipefail", "-c",
+                         '. "$1"; rpm_repo_latest "$2" app', "test",
+                         LIB / "desktop-app.sh", root.as_uri()], text=True,
+                    )
+                    self.assertEqual(version, "10-2\n")
+
+
 class LifecycleTests(unittest.TestCase):
     def run_mode(self, *args, code=0, **env):
         result = subprocess.run(
