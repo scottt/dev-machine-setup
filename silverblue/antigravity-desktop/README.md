@@ -3,6 +3,8 @@
 Run Google's [Antigravity desktop app](https://antigravity.google/download) in
 a Fedora Toolbox image launched with rootless Podman. The installer selects
 the official Linux tarball for x86-64 or ARM64 and pins its release in the image.
+The build renames the `antigravity-app` executable shipped in 2.42.0 to
+`antigravity` so the launcher and idle checks use the same path as older releases.
 
 ```bash
 ./antigravity-desktop-install
