@@ -137,7 +137,9 @@ esac
                            env={**os.environ, "HOME": str(self.state), "XDG_STATE_HOME": str(self.state),
                                 "XDG_DATA_HOME": str(data), "PATH": f"{tools}:{os.environ['PATH']}",
                                 "CANDIDATE": candidate})
-            self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
+            lines = entry.read_text().splitlines()
+            self.assertIn(f"Icon={icon}", lines)
+            self.assertIn("StartupWMClass=antigravity-app", lines)
             self.assertEqual(icon.read_text(), expected)
 
     def test_invalid_candidate_keeps_active_image(self):

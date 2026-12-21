@@ -7,4 +7,4 @@ Type=Application
 Categories=Development;
 MimeType=x-scheme-handler/antigravity;
 StartupNotify=true
-StartupWMClass=antigravity
+StartupWMClass=antigravity-app
