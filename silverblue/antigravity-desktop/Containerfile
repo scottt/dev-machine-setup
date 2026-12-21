@@ -38,4 +38,5 @@ RUN set -eu; \
     test -x /opt/antigravity/antigravity; \
     chmod 4755 /opt/antigravity/chrome-sandbox; \
     python3 -I /usr/local/libexec/antigravity-extract-icon.py \
-      /opt/antigravity/resources/app.asar /usr/share/icons/hicolor/512x512/apps/antigravity.png
+      /opt/antigravity/resources/app.asar /usr/local/share/applications/antigravity-gui.desktop \
+      /usr/share/icons/hicolor/512x512/apps/antigravity.png

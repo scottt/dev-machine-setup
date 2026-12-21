@@ -7,6 +7,8 @@ The build renames the `antigravity-app` executable shipped in 2.42.0 to
 `antigravity` so the launcher and idle checks use the same path as older releases.
 Electron still declares `antigravity-app.desktop`, so the launcher uses
 `StartupWMClass=antigravity-app` to match the running window in GNOME.
+The image build fails if either value is missing or the IDs differ. On a rename,
+check the new desktop ID and update the launcher and its deployment test.
 
 ```bash
 ./antigravity-desktop-install
