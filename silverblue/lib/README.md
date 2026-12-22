@@ -11,6 +11,17 @@ Security isolation from that user is outside the purpose of this packaging.
 For desktop integration, the reference behavior is the app installed on the
 same host. See the [original migration goals](desktop-app-podman-migration-plan.md#goal).
 
+## Electron launcher identity
+
+The installers pass this directory to Podman as a named build context.
+For manual builds from an app directory, include
+`--build-context desktop-tools=../lib` so the Containerfile can copy
+`check-electron-launcher.py`. It compares the main archive's `desktopName`
+with the launcher's `StartupWMClass` plus `.desktop`, including case.
+If the check fails, verify the new Wayland app ID before updating the
+launcher and tests. Run `python3 ../lib/test-check-electron-launcher.py`
+from the app directory to test the check without building images.
+
 ## Fonts
 
 The host supplies system fonts. Install shared fonts on the host. Bind

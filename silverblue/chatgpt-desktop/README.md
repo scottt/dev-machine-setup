@@ -79,6 +79,8 @@ Wayland app ID (ChatGPT RPM **26.1111.21308-1**, verified on 2026-11-16).
 This match is case-sensitive: `Chatgpt` leaves GNOME unable to associate the
 running window with the exported launcher, causing a generic taskbar icon even
 when the exported `chatgpt.png` icon is present.
+The build checks `desktopName` in the main `app.asar` against the launcher's
+`StartupWMClass` plus `.desktop`. Missing or mismatched IDs fail the build.
 
 After changing the launcher in `Containerfile`, run
 `./chatgpt-desktop-install --build` even if upstream app versions have not

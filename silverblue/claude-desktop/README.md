@@ -10,6 +10,9 @@ We package the app as an OCI image and launch it with rootless Podman.
 - **`Containerfile`** builds an Ubuntu 24.04 OCI image with an exact version of
   the `claude-desktop` package baked into a layer. This is the reproducible, cacheable artifact —
   the app version is pinned to the image build, not to live network state.
+- The build checks that Electron declares `com.anthropic.Claude.desktop`
+  for the launcher's `StartupWMClass=com.anthropic.Claude`. Missing or
+  mismatched IDs fail the build before deployment.
 - The installer registers the GNOME launcher and its URI scheme handler.
   The launcher starts a container from the deployed image.
 
@@ -89,9 +92,14 @@ journalctl --user -u claude-desktop-update.service
 Use `./claude-desktop-install --no-timer` to install without the timer. The
 timer runs the script from this checkout, so re-run the install if you move it.
 
-The apt repo keeps old releases, so a specific version can be pinned by hand:
-`podman build --build-arg CLAUDE_VERSION=<version> -t localhost/claude-desktop:latest .`
-(disable the timer first, or its next run moves you back to the latest version).
+The apt repo keeps old releases. To pin one, disable the update timer first
+and set `version` to the desired release. From this directory, run
+
+```bash
+podman build --build-context desktop-tools=../lib \
+    --build-arg DEPS_MONTH="$(date -u +%Y-%m)" --build-arg CLAUDE_VERSION="$version" \
+    -t localhost/claude-desktop:latest .
+```
 
 ### Direct Podman deployment
 

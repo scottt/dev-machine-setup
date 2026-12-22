@@ -201,7 +201,8 @@ build_image() {
 	local month="DEPS_MONTH=${versions##*DEPS_MONTH=}"
 	month="${month%% *}"
 	[[ " $(installed_versions) " == *" $month "* ]] || args+=(--pull=newer)
-	podman build --label "$versions_label=$versions" "${args[@]}" -t "$image" "$app_dir"
+	podman build --build-context "desktop-tools=$app_dir/../lib" \
+		--label "$versions_label=$versions" "${args[@]}" -t "$image" "$app_dir"
 	pin_image_container "${app_id}-latest-pin" "$(image_id)"
 	# A superseded build that never made it into the container is garbage now.
 	[ "$old_id" = "$(container_image_id)" ] || remove_image "$old_id"
