@@ -160,7 +160,13 @@ func smoke() error {
 	if _, e = f.Write(make([]byte, 4096)); e != nil {
 		return e
 	}
-	return f.Sync()
+	if e = f.Sync(); e != nil {
+		return e
+	}
+	if _, e = f.Write([]byte{1}); e != nil {
+		return e
+	}
+	return unix.Fdatasync(int(f.Fd()))
 }
 
 func main() {

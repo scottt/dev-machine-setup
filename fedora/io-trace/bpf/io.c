@@ -39,7 +39,7 @@ static __always_inline struct totals *bucket(u64 now) {
     return t;
 }
 
-SEC("fentry/vfs_fsync_range")
+SEC("fentry/do_fsync")
 int sync_begin(void *ctx) {
     char comm[16] = {};
     if (bpf_get_current_comm(comm, sizeof(comm)) ||
@@ -52,7 +52,7 @@ int sync_begin(void *ctx) {
     }
     return 0;
 }
-SEC("fexit/vfs_fsync_range")
+SEC("fexit/do_fsync")
 int sync_end(void *ctx) {
     u64 key = bpf_get_current_pid_tgid();
     struct span *s = bpf_map_lookup_elem(&active, &key);

@@ -54,8 +54,15 @@ device=$(lsblk -ndo PKNAME "$(findmnt -no SOURCE -T "$HOME" | cut -d'[' -f1)")
 if [[ ! -x .build/io-trace ]] || find main.go go.mod go.sum bpf/io.c build -newer .build/io-trace | grep .; then ./build; fi
 .build/io-trace check
 sudo -- "$PWD/setup" install "$device"
+service="io-trace@$device.service"
+invocation=$(systemctl show -p InvocationID --value "$service")
 .build/io-trace smoke
-sleep 4
-systemctl is-active "io-trace@$device.service"
-systemctl is-enabled "io-trace@$device.service"
-echo "Installed. Ask the agent to verify the capture."
+sleep 5
+systemctl is-active "$service"
+systemctl is-enabled "$service"
+journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
+  awk '$1=="sync"{s++} $1=="block"{b++; w+=$3} END{
+    printf "Observed %d syncs, %d disk windows and %d writes.\n",s,b,w
+    if(s<2 || b<1 || w<1) exit 1
+  }'
+echo "Installed and collecting."

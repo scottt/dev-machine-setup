@@ -4,7 +4,7 @@ Run `~/work/dev-machine-setup/fedora/io-trace/setup` as the desktop user.
 The script builds first if necessary, prompts once for sudo, installs a
 root-owned executable and a system service for the disk under the home
 partition, waits for all 13 attachments, then enables it at boot. It
-generates a private 4 KiB test sync and deletes that temporary file.
+generates a private test file, runs fsync and fdatasync and deletes that temporary file.
 Use only a reviewed checkout and trusted local build artifacts. The service
 uses a dynamic user with CAP_BPF and CAP_PERFMON. No runtime container,
 package layering, kernel setting change or pinned kernel object is needed.
@@ -23,7 +23,7 @@ after upgrades. A failed attachment must be investigated before relying on data.
 Run `./correlate` here after several minutes. Use `--minutes 60` for a
 longer same-boot interval. Check for a ready line, advancing block samples,
 observed syncs and loss counters. For a quiet gateway, `.build/io-trace smoke`
-creates one explicitly synthetic sample. Exclude that time from diagnosis.
+creates two explicitly synthetic samples. Exclude that time from diagnosis.
 Never trigger a real message send or replay an OAuth request to create load.
 Use aggregate numbers in reports. Treat missing records as unknown.
 
