@@ -71,11 +71,11 @@ def commits(lines):
 
 
 def correlate(rows, spans, blocks):
-    # Journal ingress may lag the end of the store call. Allow 10 ms before
-    # the estimated start and 2 ms after the end for rounding and scheduling.
+    # Include spans crossing the estimated boundaries, but never add a
+    # neighboring sync just because the journal timestamp is approximate.
     pos = 0
     for start, end, utc, op in sorted(rows):
-        left, right = start - 10000000, end + 2000000
+        left, right = start, end
         while pos < len(spans) and spans[pos][1] <= left:
             pos += 1
         matches = []
@@ -89,7 +89,17 @@ def correlate(rows, spans, blocks):
         result = dict(utc=utc, operation=op, commit_ms=(end-start)//1000000,
                       sync_count=len(matches), seconds=len(seconds), observed_seconds=len(windows))
         if matches:
-            result["sync_ms"] = round(sum(b-a for a, b, *_ in matches)/1e6, 3)
+            # Nested phase totals lack start offsets. Only report whole spans
+            # for those fields, and keep the union of clipped syncs separate.
+            cursor = start
+            covered = 0
+            for a, b, *_ in matches:
+                covered += max(0, min(b, end) - max(cursor, a))
+                cursor = max(cursor, b)
+            result["sync_ms"] = round(covered / 1e6, 3)
+            matches = [m for m in matches if start <= m[0] and m[1] <= end]
+            result["complete_spans"] = len(matches)
+        if matches:
             for j, name in enumerate(("log", "transaction", "ordered", "wait", "io_sleep"), 2):
                 result[name+"_ms"] = round(sum(x[j] for x in matches)/1e6, 3)
         if windows:

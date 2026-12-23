@@ -26,3 +26,20 @@ class Correlation(unittest.TestCase):
         self.assertEqual((row["sync_count"], row["observed_seconds"]), (0, 0))
         self.assertNotIn("sync_ms", row)
         self.assertNotIn("max_flush_ms", row)
+
+    def test_excludes_neighboring_syncs(self):
+        spans = [(a, b, 0, 0, 0, 0, 0) for a, b in [
+            (982000000, 999999999), (999000000, 1099000000),
+            (1101000000, 1118000000)]]
+        row, = tool["correlate"]([(1000000000, 1100000000, "now", "other")], spans, {})
+        self.assertEqual(row["sync_count"], 1)
+        self.assertEqual(row["sync_ms"], 99)
+        self.assertEqual(row["seconds"], 1)
+
+    def test_clip_and_union_with_concurrent_threads(self):
+        spans = [(a, b, 10000000, 0, 0, 0, 0) for a, b in [
+            (900000000, 1060000000), (1030000000, 1070000000),
+            (1090000000, 1200000000)]]
+        row, = tool["correlate"]([(1000000000, 1100000000, "now", "other")], spans, {})
+        self.assertEqual((row["sync_count"], row["complete_spans"]), (3, 1))
+        self.assertEqual((row["sync_ms"], row["log_ms"]), (80, 10))

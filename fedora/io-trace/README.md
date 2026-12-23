@@ -41,10 +41,13 @@ and rate limits follow the system journal and the unit settings.
 
 The Python 3 reader uses only the standard library and journalctl. It
 joins current-boot kernel monotonic time with slow, committed gateway
-caller records, subtracting reported resume time. The estimate uses a
-10 ms leading and 2 ms trailing allowance. A delayed journal entry can
+caller records, subtracting reported resume time. Only syncs overlapping
+the estimated commit interval are included. A delayed journal entry can
 miss a span or match its neighbor. Each line reports all overlapping
-device buckets and the full duration of candidate syncs. Missing buckets,
+device buckets. sync_ms counts the union of sync intervals clipped to the
+estimated commit. Nested phase sums cover only fully contained spans.
+Matching thread names in other processes can contaminate attribution.
+Missing buckets,
 zero matches and clock gaps cannot establish absence of I/O. Look for
 repeated matches with consistent duration and compare quiet intervals.
 Check the system journal as an authorized reader and the gateway user
