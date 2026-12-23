@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(dir=Path.home(), prefix=".trace-check-") as dir
     try:
         db.executescript("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;"
                          "CREATE TABLE fixture(n INTEGER); INSERT INTO fixture VALUES(0);")
-        if libc.prctl(15, b"gateway-store", 0, 0, 0):
+        if libc.prctl(15, b"io-trace-test", 0, 0, 0):
             raise OSError(ctypes.get_errno(), "Cannot set test thread name")
         for i in range(5):
             db.execute("BEGIN IMMEDIATE")
@@ -40,7 +40,10 @@ with tempfile.TemporaryDirectory(dir=Path.home(), prefix=".trace-check-") as dir
     finally:
         db.close()
 time.sleep(4)
-spans, blocks, gaps, _ = reader["parse_trace"](reader["journal"](5, "-u", unit))
+spans, blocks, gaps, _ = reader["parse_trace"](
+    {**line, "MESSAGE": line["MESSAGE"].removeprefix("test_")}
+    for line in reader["journal"](5, "-u", unit)
+    if line["MESSAGE"].startswith(("test_", "block ", "gap ")))
 results = list(reader["correlate"](rows, spans, blocks))
 print(json.dumps(dict(synthetic_start_ns=rows[0][0], synthetic_end_ns=rows[-1][1])))
 for result in results:

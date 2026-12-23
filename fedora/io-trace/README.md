@@ -3,7 +3,7 @@
 Run `~/work/dev-machine-setup/fedora/io-trace/setup` as the desktop user.
 The script builds first if necessary, prompts once for sudo, installs a
 root-owned executable and a system service for the disk under the home
-partition, waits for all 13 attachments, then enables it at boot. It
+partition, waits for all 25 attachments, then enables it at boot. It
 generates a private test file, runs fsync and fdatasync and deletes that temporary file.
 Use only a reviewed checkout and trusted local build artifacts. The service
 uses a dynamic user with CAP_BPF and CAP_PERFMON. No runtime container,
@@ -14,7 +14,7 @@ after substituting the disk name. Closing the process releases the probes.
 Build with `./build` using rootless Podman, the pinned Go builder and an
 existing Clang image with BPF support. Override CLANG_IMAGE with a trusted
 local image ID if needed. The code uses cilium/ebpf headers and loader
-from the same checked Go module. A matching kernel BTF and built-in Btrfs
+from the same checked Go module. A matching x86-64 kernel BTF and built-in Btrfs
 are required. Kernel updates can change hook availability. Check unit health
 after upgrades. A failed attachment must be investigated before relying on data.
 
@@ -67,3 +67,18 @@ With just the two service capabilities in the guest, 15 SQLite commits
 matched 45 sync calls. The longest took 2,184 ms with 2,181 ms inside
 Btrfs log sync. A virtual disk flush reached 1,662 ms in the overlapping
 windows. This validates the method only. Compare the actual host separately.
+
+## Retention clock tracing
+
+Re-run `./setup` to upgrade. The installer saves the prior executable and
+unit until startup succeeds. It checks synthetic create, positional write,
+sync and scheduler samples. It requires the same two capabilities.
+The thread filter matches gateway-store in a prehend-remote- process
+(Linux comm limit). io-trace-test controls use a separate test_ prefix.
+The tracer times O_CREAT opens, nested Btrfs creates, pwrite64, buffered
+writes and balance_dirty_pages. The open flags identify creation attempts.
+No filenames are captured, so identification as journal work is inferred
+from operation order. Scheduler switch and wake events split off-CPU
+spans of at least one millisecond into blocked and runnable intervals.
+A missing wake timestamp leaves the split unknown. Shorter waits may
+accumulate. A busy journal can drop records. Use same-boot evidence only.

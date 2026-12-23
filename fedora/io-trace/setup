@@ -38,7 +38,7 @@ if (( EUID == 0 )); then
   invocation=$(systemctl show -p InvocationID --value "$service")
   ready=0
   for i in {1..15}; do
-    if journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep '^ready probes=13 '; then ready=1; break; fi
+    if journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep '^ready probes=25 '; then ready=1; break; fi
     sleep 1
   done
   test "$ready" = 1
@@ -61,8 +61,9 @@ sleep 5
 systemctl is-active "$service"
 systemctl is-enabled "$service"
 journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
-  awk '$1=="sync"{s++} $1=="block"{b++; w+=$3} END{
+  awk '$1=="test_sync"{s++} $1=="test_create"{c++} $1=="test_write"{p++} $1=="test_offcpu"{o++} $1=="block"{b++; w+=$3} END{
     printf "Observed %d syncs, %d disk windows and %d writes.\n",s,b,w
-    if(s<2 || b<1 || w<1) exit 1
+    printf "Test creates=%d writes=%d off-CPU=%d.\n",c,p,o
+    if(s<2 || c<1 || p<2 || o<1 || b<1 || w<1) exit 1
   }'
 echo "Installed and collecting."

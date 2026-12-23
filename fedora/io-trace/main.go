@@ -132,14 +132,47 @@ func run(device string) error {
 		if e != nil {
 			return e
 		}
-		var v [7]uint64
-		if len(item.RawSample) != 56 {
-			return fmt.Errorf("bad sample length")
+		line, err := decode(item.RawSample)
+		if err != nil {
+			return err
 		}
-		if e = binary.Read(bytes.NewReader(item.RawSample), binary.LittleEndian, &v); e != nil {
-			return e
+		fmt.Println(line)
+	}
+}
+
+func decode(raw []byte) (string, error) {
+	if len(raw) == 32 {
+		var v [4]uint64
+		if err := binary.Read(bytes.NewReader(raw), binary.LittleEndian, &v); err != nil {
+			return "", err
 		}
-		fmt.Printf("sync %d %d %d %d %d %d %d\n", v[0], v[1], v[2], v[3], v[4], v[5], v[6])
+		prefix := ""
+		if v[3] != 0 {
+			prefix = "test_"
+		}
+		return fmt.Sprintf("%soffcpu %d %d %d", prefix, v[0], v[1], v[2]), nil
+	}
+	if len(raw) != 88 {
+		return "", fmt.Errorf("bad sample length")
+	}
+	var v [11]uint64
+	if err := binary.Read(bytes.NewReader(raw), binary.LittleEndian, &v); err != nil {
+		return "", err
+	}
+	prefix := ""
+	if v[7] >= 3 && v[7] < 6 {
+		prefix = "test_"
+		v[7] -= 3
+	}
+	switch v[7] {
+	case 0:
+		return fmt.Sprintf(prefix+"sync %d %d %d %d %d %d %d", v[0], v[1], v[2], v[3], v[4], v[5], v[6]), nil
+	case 1:
+		return fmt.Sprintf(prefix+"create %d %d %d", v[0], v[1], v[8]), nil
+	case 2:
+		return fmt.Sprintf(prefix+"write %d %d %d %d", v[0], v[1], v[9], v[10]), nil
+	default:
+		return "", fmt.Errorf("bad sample kind")
 	}
 }
 
@@ -147,23 +180,24 @@ func run(device string) error {
 // name, from an unprivileged CLI process. Never open a live database.
 func smoke() error {
 	runtime.LockOSThread()
+	name := []byte("io-trace-test\x00")
+	if e := unix.Prctl(unix.PR_SET_NAME, uintptr(unsafe.Pointer(&name[0])), 0, 0, 0); e != nil {
+		return e
+	}
+	time.Sleep(15 * time.Millisecond)
 	f, e := os.CreateTemp(".", "io-trace-")
 	if e != nil {
 		return e
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	name := []byte("gateway-store\x00")
-	if e = unix.Prctl(unix.PR_SET_NAME, uintptr(unsafe.Pointer(&name[0])), 0, 0, 0); e != nil {
-		return e
-	}
-	if _, e = f.Write(make([]byte, 4096)); e != nil {
+	if _, e = f.WriteAt(make([]byte, 4096), 0); e != nil {
 		return e
 	}
 	if e = f.Sync(); e != nil {
 		return e
 	}
-	if _, e = f.Write([]byte{1}); e != nil {
+	if _, e = f.WriteAt([]byte{1}, 4096); e != nil {
 		return e
 	}
 	return unix.Fdatasync(int(f.Fd()))
