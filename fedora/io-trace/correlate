@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Join same-boot monotonic intervals, emitting only aggregate storage metrics."""
+import argparse
+import datetime
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def journal(minutes, *args):
+    cmd = ["journalctl", "-b", "--no-pager", "--since", f"{minutes} minutes ago",
+           "-o", "json", "--output-fields=MESSAGE", *args]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as child:
+        for line in child.stdout:
+            item = json.loads(line)
+            if isinstance(item.get("MESSAGE"), str):
+                yield item
+        if child.wait() not in (0, 1):
+            raise RuntimeError("journal query failed")
+
+
+def parse_trace(lines):
+    spans, blocks = [], {}
+    gaps = ready = 0
+    for line in lines:
+        parts = line["MESSAGE"].split()
+        if not parts:
+            continue
+        if parts[0] == "ready":
+            ready += 1
+        if parts[0] == "gap":
+            gaps += 1
+        if parts[0] not in ("sync", "block"):
+            continue
+        if len(parts) != (8 if parts[0] == "sync" else 9) or not all(
+                re.fullmatch("[0-9]{1,20}", p) for p in parts[1:]):
+            gaps += 1
+            continue
+        row = tuple(map(int, parts[1:]))
+        if parts[0] == "sync":
+            if row[0] <= row[1]:
+                spans.append(row)
+            else:
+                gaps += 1
+        else:
+            blocks[row[0]] = row[1:]
+    return sorted(spans), blocks, gaps, ready
+
+
+def commits(lines):
+    for line in lines:
+        parts = dict(word.split("=", 1) for word in line["MESSAGE"].split() if "=" in word)
+        if parts.get("event") != "caller_complete" or parts.get("tx_end") != "committed":
+            continue
+        try:
+            duration = int(parts["commit_ms"])
+            resume = int(parts["resume_ms"])
+            end = int(line["__MONOTONIC_TIMESTAMP"]) * 1000 - resume * 1000000
+            utc = datetime.datetime.fromtimestamp(int(line["__REALTIME_TIMESTAMP"]) / 1e6,
+                                                  datetime.timezone.utc).isoformat()
+        except (KeyError, ValueError, OverflowError):
+            continue
+        if duration < 1 or resume < 0:
+            continue
+        op = parts.get("operation")
+        if op not in ("prepare_webhook_compaction", "oauth_refresh", "webhook_delivery_permit"):
+            op = "other"
+        yield end - duration * 1000000, end, utc, op
+
+
+def correlate(rows, spans, blocks):
+    # Journal ingress may lag the end of the store call. Allow 10 ms before
+    # the estimated start and 2 ms after the end for rounding and scheduling.
+    pos = 0
+    for start, end, utc, op in sorted(rows):
+        left, right = start - 10000000, end + 2000000
+        while pos < len(spans) and spans[pos][1] <= left:
+            pos += 1
+        matches = []
+        for i in range(pos, len(spans)):
+            if spans[i][0] >= right:
+                break
+            if spans[i][1] > left:
+                matches.append(spans[i])
+        seconds = range(left // 10**9, (right-1) // 10**9 + 1)
+        windows = [blocks[s] for s in seconds if s in blocks]
+        result = dict(utc=utc, operation=op, commit_ms=(end-start)//1000000,
+                      sync_count=len(matches), seconds=len(seconds), observed_seconds=len(windows))
+        if matches:
+            result["sync_ms"] = round(sum(b-a for a, b, *_ in matches)/1e6, 3)
+            for j, name in enumerate(("log", "transaction", "ordered", "wait", "io_sleep"), 2):
+                result[name+"_ms"] = round(sum(x[j] for x in matches)/1e6, 3)
+        if windows:
+            for j, name in enumerate(("writes", "flushes", "max_queue", "max_service",
+                                      "max_flush", "missing_timestamps", "lost")):
+                if j in (2, 3, 4):
+                    result[name+"_ms"] = round(max(w[j] for w in windows)/1e6, 3)
+                else:
+                    result[name] = sum(w[j] for w in windows)
+        yield result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minutes", type=int, default=15)
+    parser.add_argument("--disk")
+    args = parser.parse_args()
+    if not 1 <= args.minutes <= 1440:
+        parser.error("choose 1 to 1440 minutes")
+    disk = args.disk
+    if disk is None:
+        source = subprocess.check_output(["findmnt", "-no", "SOURCE", "-T",
+                                          str(Path.home())], text=True)
+        disk = subprocess.check_output(["lsblk", "-ndo", "PKNAME", source.split("[")[0].strip()],
+                                       text=True).strip()
+    if not re.fullmatch("[A-Za-z0-9_-]+", disk):
+        parser.error("supply a whole device name with --disk")
+    spans, blocks, gaps, ready = parse_trace(journal(args.minutes, "-u", f"io-trace@{disk}.service"))
+    rows = commits(journal(args.minutes, "--user", "-u", "prehend-remote-mcp-gateway.service",
+                           "--grep", "^store_latency event=caller_complete "))
+    results = list(correlate(rows, spans, blocks))
+    print(json.dumps(dict(ready=ready, syncs=len(spans), blocks=len(blocks), gaps=gaps,
+                          lost=sum(b[-1] for b in blocks.values()), commits=len(results),
+                          matched=sum(bool(r["sync_count"]) for r in results))))
+    for item in results:
+        print(json.dumps(item))
+    if not blocks:
+        sys.exit("No device windows. Check unit, boot, journal permissions and time range.")
+
+
+if __name__ == "__main__":
+    main()
