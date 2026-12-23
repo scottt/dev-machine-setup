@@ -121,6 +121,9 @@ The image is requested by ID rather than tag, so a rebuild on the build host can
 mid-copy, and the client checks the ID it loaded. The ID is a digest of the
 image config, which in turn pins every layer's digest.
 
+On the build host, `desktop-app-serve` runs `podman save --format oci-archive`
+so clients can load images under Podman policies that reject Docker archives.
+
 The client's update timer runs `<app>-install --if-newer --from <host>` once a
 day. It compares its image ID with the build host’s (one `podman image inspect` over SSH),
 copies on a mismatch, and installs the new image like a local build would —

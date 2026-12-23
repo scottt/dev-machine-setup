@@ -233,7 +233,7 @@ case "$*" in
   "image inspect localhost/headless-codex:candidate"|"image inspect localhost/headless-claude:candidate"|"image inspect localhost/headless-agy:candidate") echo candidate ;;
   "image inspect --format {{.Id}} localhost/headless-codex:candidate") printf '%064d\\n' 2 ;;
   "image inspect --format {{.Id}} localhost/chatgpt-desktop:latest"|"image inspect --format {{.Id}} localhost/claude-desktop:latest") printf '%064d\\n' 1 ;;
-  "save "*) echo archive ;;
+  "save --format oci-archive "*) echo archive ;;
   *) exit 99 ;;
 esac
 ''')
