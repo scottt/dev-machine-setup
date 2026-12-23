@@ -6,3 +6,4 @@
 !tablet_adb.py
 !test_tablet_adb.py
 !type-tablet-email
+!type-tablet-password

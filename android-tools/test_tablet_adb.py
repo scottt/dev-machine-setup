@@ -94,3 +94,69 @@ class TabletTests(unittest.TestCase):
             self.assertEqual(call.args[0][:5], ["adb", "-t", "11", "shell", "-T"])
         self.assertEqual(run.call_args.kwargs["input"], "input text 'user+test@example.org'\n")
         self.assertEqual(len(run.call_args.args[0]), 5)
+
+
+PASSWORD_CLI = runpy.run_path(str(Path(__file__).with_name("type-tablet-password")))
+
+
+class PasswordTests(unittest.TestCase):
+    def test_private_input(self):
+        read = PASSWORD_CLI["read_secret"]
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "input"
+            file.write_bytes(b"fixture!\r\n")
+            file.chmod(0o600)
+            self.assertEqual(read(file), "fixture!")
+            file.chmod(0o644)
+            with self.assertRaises(SystemExit):
+                read(file)
+            file.chmod(0o600)
+            link = file.with_name("link")
+            link.symlink_to(file)
+            with self.assertRaises(OSError):
+                read(link)
+            for bad in [b"", b"x\ny", b"\t", b"\xff", b"a"*1025]:
+                file.write_bytes(bad)
+                with self.assertRaises(SystemExit):
+                    read(file)
+        with self.assertRaisesRegex(SystemExit, "outside"):
+            read(__file__)
+
+    @patch("tablet_adb.subprocess.run")
+    def test_only_password_editors(self, run):
+        for kind in ["81", "800e1"]:
+            run.return_value = output(FOCUS.replace("800d1", kind))
+            adb.check_password_focus([], "org.example.app")
+            with self.assertRaises(SystemExit):
+                adb.check_password_focus([], "org.example.other")
+        for kind in ["800d1", "91", "2", "12", "1"]:
+            run.return_value = output(FOCUS.replace("800d1", kind))
+            with self.assertRaises(SystemExit):
+                adb.check_password_focus([], "org.example.app")
+
+    @patch("time.sleep")
+    @patch("subprocess.Popen")
+    @patch("subprocess.run")
+    def test_changed_field_stops_typing(self, run, popen, sleep):
+        first = FOCUS.replace("800d1", "81")
+        run.side_effect = [output(first), output(first.replace("fieldId=9", "fieldId=8"))]
+        with self.assertRaises(SystemExit):
+            PASSWORD_CLI["type_text"](["adb"], "fixture", "org.example.app")
+        popen.return_value.__enter__.return_value.communicate.assert_not_called()
+
+    @patch("time.sleep")
+    @patch("subprocess.Popen")
+    @patch("subprocess.run")
+    def test_keyboard_payload(self, run, popen, sleep):
+        import json
+        run.return_value = output(FOCUS.replace("800d1", "81"))
+        proc = popen.return_value.__enter__.return_value
+        proc.returncode = 0
+        proc.communicate.return_value = (b"finished", None)
+        transport = ["adb", "-t", "7", "shell", "-T"]
+        PASSWORD_CLI["type_text"](transport, "a!", "org.example.app")
+        self.assertEqual(popen.call_args.args[0], transport + ["uinput", "-"])
+        commands = [json.loads(line) for line in proc.communicate.call_args.args[0].splitlines()]
+        self.assertEqual(commands[-1]["command"], "sync")
+        reports = [c["events"][1::6] for c in commands if c["command"] == "inject"]
+        self.assertEqual(reports, [[30, 30], [42, 2, 2, 42]])

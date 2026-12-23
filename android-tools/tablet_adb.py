@@ -1,4 +1,4 @@
-"""Choose one Android transport and check the foreground email editor."""
+"""Choose one Android transport and check the foreground editor."""
 import os
 from pathlib import Path
 import re
@@ -63,7 +63,7 @@ def tablet_shell(serial=None, device=None):
     raise SystemExit("Missing transport ID. Update Android platform-tools.")
 
 
-def check_email_focus(adb, package):
+def _check_focus(adb, package, variations, label):
     command = ("dumpsys window | grep mCurrentFocus; "
                "dumpsys input_method | grep -A6 -m1 curEditorInfo")
     info = subprocess.run(adb + [command], capture_output=True, timeout=8,
@@ -71,8 +71,17 @@ def check_email_focus(adb, package):
     windows = re.findall(r"mCurrentFocus=.*? ([\w.]+)/", info)
     editors = re.findall(r"\bpackageName=(\S+)", info)
     kinds = re.findall(r"\binputType=0x([0-9a-fA-F]+)\b", info)
-    # Ignore keyboard flags but require email or web-email input variation.
+    # Ignore keyboard flags but keep the input class and variation.
     if (windows != [package] or editors != windows or len(kinds) != 1
-            or int(kinds[0], 16) & 0xfff not in (0x21, 0xd1)
+            or int(kinds[0], 16) & 0xfff not in variations
             or not re.search(r"\binitialSelStart=0\s+initialSelEnd=0\b", info)):
-        raise SystemExit("Focus an email field at position zero in the selected app.")
+        raise SystemExit(f"Focus {label} at position zero in the selected app.")
+    return windows[0], int(kinds[0], 16), tuple(re.findall(r"\bfieldId=(\S+)", info))
+
+
+def check_email_focus(adb, package):
+    return _check_focus(adb, package, (0x21, 0xd1), "an email field")
+
+
+def check_password_focus(adb, package):
+    return _check_focus(adb, package, (0x81, 0xe1), "a masked text password field")
