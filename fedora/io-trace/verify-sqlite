@@ -21,33 +21,43 @@ unit = f"io-trace@{disk}.service"
 subprocess.run(["systemctl", "is-active", "--quiet", unit], check=True)
 libc = ctypes.CDLL(None, use_errno=True)
 rows = []
+updates = []
 with tempfile.TemporaryDirectory(dir=Path.home(), prefix=".trace-check-") as directory:
     db = sqlite3.connect(str(Path(directory) / "fixture.sqlite3"), isolation_level=None)
     try:
         db.executescript("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;"
-                         "CREATE TABLE fixture(n INTEGER); INSERT INTO fixture VALUES(0);")
+                         "CREATE TABLE retention_config(singleton INTEGER PRIMARY KEY,time_floor INTEGER);"
+                         "INSERT INTO retention_config VALUES(1,0);")
         if libc.prctl(15, b"io-trace-test", 0, 0, 0):
             raise OSError(ctypes.get_errno(), "Cannot set test thread name")
         for i in range(5):
             db.execute("BEGIN IMMEDIATE")
-            db.execute("UPDATE fixture SET n=n+1")
+            before = time.monotonic_ns()
+            db.execute("UPDATE retention_config SET time_floor=?1 "
+                       "WHERE singleton=1 AND time_floor<?1", (i+1,))
             start = time.monotonic_ns()
             db.execute("COMMIT")
+            updates.append((before, start))
             rows.append((start, time.monotonic_ns(), "fixture", "synthetic"))
-            time.sleep(0.12)
-        if db.execute("SELECT n FROM fixture").fetchone() != (5,):
+            time.sleep(1.8)
+        if db.execute("SELECT time_floor FROM retention_config").fetchone() != (5,):
             sys.exit("Unexpected transaction count")
     finally:
         db.close()
 time.sleep(4)
-spans, blocks, gaps, _ = reader["parse_trace"](
+trace = [
     {**line, "MESSAGE": line["MESSAGE"].removeprefix("test_")}
     for line in reader["journal"](5, "-u", unit)
-    if line["MESSAGE"].startswith(("test_", "block ", "gap ")))
+    if line["MESSAGE"].startswith(("test_", "block ", "gap "))]
+spans, blocks, gaps, _ = reader["parse_trace"](trace)
+events = reader["intervals"](trace)
 results = list(reader["correlate"](rows, spans, blocks))
 print(json.dumps(dict(synthetic_start_ns=rows[0][0], synthetic_end_ns=rows[-1][1])))
-for result in results:
+for result, (a, b) in zip(results, updates):
+    result["clock_write_ms"] = round((b-a)/1e6, 4)
+    result["clock_overlap"] = reader["breakdown"](events, a, b)
     print(json.dumps(result))
-if gaps or any(r["sync_count"] < 1 or r["observed_seconds"] != r["seconds"] or
+if gaps or any("create_ms" not in r["clock_overlap"] or "write_ms" not in r["clock_overlap"]
+               or r["sync_count"] < 1 or r["observed_seconds"] != r["seconds"] or
                r.get("lost") or not r.get("writes") for r in results):
     sys.exit("Incomplete data. Inspect probe attachment and journal visibility.")

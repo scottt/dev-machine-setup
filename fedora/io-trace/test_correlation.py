@@ -43,3 +43,43 @@ class Correlation(unittest.TestCase):
         row, = tool["correlate"]([(1000000000, 1100000000, "now", "other")], spans, {})
         self.assertEqual((row["sync_count"], row["complete_spans"]), (3, 1))
         self.assertEqual((row["sync_ms"], row["log_ms"]), (80, 10))
+
+    def test_clock_overlaps_and_controls(self):
+        lines = [{"MESSAGE": x} for x in (
+            "create 1000000000 1002000000 1500000",
+            "write 1002000000 1010000000 7500000 5000000",
+            "write 1010000000 1011000000 0 0",
+            "write 1011000000 1012000000 0 0",
+            "write 1012000000 1013000000 0 0",
+            "test_write 1000000000 1010000000 0 0",
+            "offcpu 1003000000 1008000000 1009000000",
+            "offcpu 1012000000 0 1015000000",
+            "sync 1014000000 1030000000 15000000 0 0 0 0")]
+        events = tool["intervals"](lines)
+        row, = tool["clock_rows"]([dict(__MONOTONIC_TIMESTAMP="1031000",
+            __REALTIME_TIMESTAMP="1000", MESSAGE="event=caller_complete "
+            "operation=prepare_webhook_compaction tx_end=committed "
+            "resume_ms=1 commit_ms=16 tx_body_ms=14 clock_write_ms=13")], events)
+        self.assertEqual(row["candidate_journal_ms"], 13)
+        self.assertEqual(row["clock_overlap"], dict(create_ms=2, btrfs_create_ms=1.5,
+                         write_ms=11, buffered_ms=7.5, balance_dirty_pages_ms=5,
+                         blocked_ms=5, runnable_ms=1, offcpu_ms=7, unknown_ms=1))
+        self.assertEqual(row["commit_overlap"]["sync_ms"], 16)
+        self.assertNotIn("sync_ms", row["clock_overlap"])
+
+    def test_missing_bucket_suppresses_attribution(self):
+        line = dict(__MONOTONIC_TIMESTAMP="5090000", __REALTIME_TIMESTAMP="1000",
+                    MESSAGE="event=caller_complete operation=prepare_webhook_compaction "
+                    "tx_end=committed resume_ms=0 commit_ms=50 tx_body_ms=40 clock_write_ms=39")
+        blocks = {i: (0,)*7 for i in range(3, 7)}
+        good, = tool["clock_rows"]([line], [], blocks)
+        self.assertEqual(good["coverage"], "buckets_present")
+        for value in (None, (0,)*6+(1,)):
+            if value is None:
+                del blocks[5]
+            else:
+                blocks[5] = value
+            partial, = tool["clock_rows"]([line], [], blocks)
+            self.assertEqual(partial["coverage"], "incomplete")
+            self.assertNotIn("clock_overlap", partial)
+            self.assertNotIn("commit_overlap", partial)

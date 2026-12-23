@@ -82,3 +82,43 @@ from operation order. Scheduler switch and wake events split off-CPU
 spans of at least one millisecond into blocked and runnable intervals.
 A missing wake timestamp leaves the split unknown. Shorter waits may
 accumulate. A busy journal can drop records. Use same-boot evidence only.
+
+Run `./correlate --clock --minutes 30` to isolate the current service
+invocation. The reader estimates the clock update start by subtracting
+the resume, commit and transaction body times from journal ingress. It
+uses clock_write_ms for the update duration. The preceding single-row
+clock read and scheduling or logging jitter make the boundaries approximate.
+For sub-millisecond updates the rounded duration is zero. An empty overlap
+does not imply zero activity.
+
+The candidate journal interval requires one unique O_CREAT attempt near
+the estimated start followed by four positional writes before the estimated
+end plus rounding tolerance. This signature was exercised with DELETE and
+FULL. It cannot identify a file or prove that an open succeeded. All phase
+measurements overlap. A sleeping task resumes after a blocked interval and
+then a runnable interval. Unknown wakeups are reported separately. Nested
+timings include only whole calls. Use the block coverage warning to exclude
+incomplete intervals and check journald suppression independently. Rate
+limits can discard entries even if the kernel ring buffer reports no loss.
+Avoid bursts of synthetic updates on a shared collector.
+
+Test locally with `python3 -B -m unittest test_correlation`. The clock
+fixtures cover boundaries, test isolation, scheduler waits and missing data.
+
+### Verification on the build host
+
+The 25-probe release passed the same-kernel guest test and live service
+smoke test, including both sync variants, create, positional writes and
+scheduler events. A fast replay caused journal suppression and 58 missing
+device seconds. Its incomplete observations were excluded. A paced
+30-update control captured every create and write sequence with a median
+0.128 ms update and maximum 1.182 ms. The latter included 1.059 ms in
+Btrfs create. No sync overlapped these updates. The slower five-update
+verify-sqlite control also passed.
+
+The first three observed slow cleanup commits took 279, 253 and 198 ms.
+The corresponding clock writes all rounded down to zero milliseconds,
+with likely journal sequences lasting 0.133, 0.198 and 0.101 ms. Blocked
+times during commit were 275, 249 and 193 ms. Each runnable wait totaled
+under 0.05 ms. The earlier 1,426 ms clock update predates these hooks.
+Its cause remains open pending a new sample.

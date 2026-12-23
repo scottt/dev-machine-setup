@@ -112,10 +112,110 @@ def correlate(rows, spans, blocks):
         yield result
 
 
+def intervals(lines):
+    events = []
+    for line in lines:
+        fields = line["MESSAGE"].split()
+        if not fields or len(fields) != {"create": 4, "write": 5, "offcpu": 4,
+                                         "sync": 8}.get(fields[0]):
+            continue
+        if not all(re.fullmatch("[0-9]{1,20}", x) for x in fields[1:]):
+            continue
+        kind = fields[0]
+        start, end, *extra = map(int, fields[1:])
+        if kind == "offcpu":
+            end, extra = extra[0], [end]
+            if extra[0] and not start <= extra[0] <= end:
+                continue
+        if start <= end:
+            events.append((start, end, kind, extra))
+    return sorted(events)
+
+
+def breakdown(events, left, right):
+    totals = {}
+    for a, b, kind, values in events:
+        if a >= right or b <= left:
+            continue
+        def add(key, value):
+            totals[key] = totals.get(key, 0) + value
+        lo, hi = max(a, left), min(b, right)
+        add(kind, hi-lo)
+        if kind == "offcpu":
+            wake = values[0]
+            if wake:
+                add("blocked", max(0, min(wake, hi)-lo))
+                add("runnable", max(0, hi-max(lo, wake)))
+            else:
+                add("unknown", hi-lo)
+        elif a >= left and b <= right:
+            keys = {"create": ("btrfs_create",), "write": ("buffered", "balance_dirty_pages"),
+                    "sync": ("log", "transaction", "ordered", "wait", "io_sleep")}
+            for key, value in zip(keys[kind], values):
+                add(key, value)
+    return {key+"_ms": round(value/1e6, 4) for key, value in totals.items()}
+
+
+def clock_rows(lines, events, blocks=None):
+    import bisect
+    starts = [row[0] for row in events]
+    for line in lines:
+        fields = dict(x.split("=", 1) for x in line["MESSAGE"].split() if "=" in x)
+        if (fields.get("operation") != "prepare_webhook_compaction" or
+                fields.get("event") != "caller_complete" or fields.get("tx_end") != "committed"):
+            continue
+        try:
+            clock, body, commit, resume = (int(fields[k+"_ms"]) for k in
+                                            ("clock_write", "tx_body", "commit", "resume"))
+            stop = int(line["__MONOTONIC_TIMESTAMP"])*1000 - resume*1000000
+            utc = datetime.datetime.fromtimestamp(int(line["__REALTIME_TIMESTAMP"])/1e6,
+                                                  datetime.timezone.utc).isoformat()
+        except (ValueError, KeyError, OverflowError):
+            continue
+        if min(clock, body, commit, resume) < 0 or clock > body:
+            continue
+        # Rounded durations and journal transport make the edges approximate.
+        begin = stop - (commit+body)*1000000
+        end = begin + clock*1000000
+        i = bisect.bisect_left(starts, begin-10000000)
+        while i and events[i-1][1] > begin:
+            i -= 1
+        nearby = events[i:bisect.bisect_left(starts, stop)]
+        result = dict(utc=utc, clock_write_ms=clock, body_ms=body, commit_ms=commit,
+                      clock_overlap=breakdown(nearby, begin, end) if clock else {},
+                      commit_overlap=breakdown(nearby, stop-commit*1000000, stop))
+        if blocks is not None:
+            # The collector emits block buckets late. Flag the adjacent seconds
+            # as well, since journal suppression can cut through a bucket.
+            first = begin // 10**9 - 2
+            last = stop // 10**9 + 1
+            if last-first > 86400 or any(k not in blocks or blocks[k][-1]
+                                         for k in range(first, last+1)):
+                result["coverage"] = "incomplete"
+                result.pop("clock_overlap")
+                result.pop("commit_overlap")
+                yield result
+                continue
+            result["coverage"] = "buckets_present"
+        # A single-row rollback journal normally has one create and four
+        # consecutive positional writes. Require a unique nearby sequence.
+        calls = [v for v in nearby if v[2] != "offcpu"]
+        candidates = [(c[0], calls[j+4][1]) for j, c in enumerate(calls)
+                      if c[2] == "create" and abs(c[0]-begin) <= 10000000
+                      and [w[2] for w in calls[j+1:j+5]] == ["write"]*4
+                      and calls[j+4][1] <= end+2000000]
+        if len(candidates) == 1:
+            a, b = candidates[0]
+            result["candidate_journal_ms"] = round((b-a)/1e6, 4)
+            result["candidate_detail"] = breakdown(nearby, a, b)
+        yield result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=15)
     parser.add_argument("--disk")
+    parser.add_argument("--clock", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.minutes <= 1440:
         parser.error("choose 1 to 1440 minutes")
@@ -127,6 +227,25 @@ def main():
                                        text=True).strip()
     if not re.fullmatch("[A-Za-z0-9_-]+", disk):
         parser.error("supply a whole device name with --disk")
+    if args.clock:
+        invocation = subprocess.check_output(["systemctl", "show", "-p", "InvocationID",
+                                              "--value", f"io-trace@{disk}.service"], text=True).strip()
+        if not re.fullmatch("[0-9a-f]{32}", invocation):
+            sys.exit("No active trace invocation")
+        trace = list(journal(args.minutes, "_SYSTEMD_INVOCATION_ID="+invocation,
+                             "--grep", "^(ready|block|sync|offcpu|write|create|gap) "))
+        spans, blocks, gaps, ready = parse_trace(trace)
+        if not blocks:
+            sys.exit("No device coverage")
+        events = intervals(trace)
+        gateway = journal(args.minutes, "--user", "-u", "prehend-remote-mcp-gateway.service",
+                          "--grep", "^store_latency event=caller_complete .*operation=prepare_webhook_compaction ")
+        for row in clock_rows((x for x in gateway if int(x["__MONOTONIC_TIMESTAMP"]) >=
+                               min(blocks)*1000000), events, blocks):
+            print(json.dumps(row))
+        print(json.dumps(dict(blocks=len(blocks), gaps=gaps, lost=sum(b[-1] for b in blocks.values()),
+                              missing_seconds=max(blocks)-min(blocks)+1-len(blocks))), file=sys.stderr)
+        return
     spans, blocks, gaps, ready = parse_trace(journal(args.minutes, "-u", f"io-trace@{disk}.service"))
     rows = commits(journal(args.minutes, "--user", "-u", "prehend-remote-mcp-gateway.service",
                            "--grep", "^store_latency event=caller_complete "))
