@@ -22,7 +22,7 @@ struct {
     __uint(max_entries, 262144);
 } events SEC(".maps");
 struct totals {
-    u64 second, writes, flushes, max_queue, max_service, max_flush, missing, lost;
+    u64 second, writes, flushes, max_queue, max_service, max_flush, missing, lost, empty_writes;
 };
 struct {
     __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
@@ -191,6 +191,14 @@ int completed(u64 *ctx) {
     u64 now = bpf_ktime_get_ns(), start = r->start_time_ns, issue = r->io_start_time_ns;
     struct totals *t = bucket(now);
     if (!t) return 0;
+    // block_rq_complete(rq, error, nr_bytes) also fires for the logical
+    // write closing a flush sequence. It may never have been dispatched,
+    // or may reuse the earlier data dispatch. Keep real REQ_OP_FLUSH,
+    // errors and partial data completions on the normal timing path.
+    if (op == 1 && !(u8)ctx[1] && !(u32)ctx[2]) {
+        t->empty_writes++;
+        return 0;
+    }
     if (op == 1) t->writes++; else t->flushes++;
     if (!issue || issue > now) { t->missing++; return 0; }
     if (op == 2) {

@@ -148,3 +148,26 @@ In a disposable guest with the build host kernel, 96 concurrent one-second
 sleeps yielded 3 spans over 900 ms with the old LRU maps and 96 with the
 fixed hashes. Repeating 96 short-lived threads in 13 waves yielded 1,248
 of 1,248 spans over 190 ms for 200 ms sleeps, with zero reported loss.
+
+### Block timing and flush completion
+
+The last field appended to each `block` record counts successful zero-byte
+REQ_OP_WRITE completions. Linux can complete a logical write after issuing
+a separate flush. That final bookkeeping step may have no dispatch time
+or retain an earlier data timestamp. Including it can inflate both the
+write count and the maximum service time. See the kernel's
+[flush sequencing](https://codebrowser.dev/linux/linux/block/blk-flush.c.html)
+and [request dispatch](https://codebrowser.dev/linux/linux/block/blk-mq.c.html).
+
+Keep actual REQ_OP_FLUSH completions in the flush latency measurement,
+even when they carry no bytes. Errors and nonempty writes still undergo
+timestamp checks. The separate counter describes size and status only.
+Do not assume one zero-byte write per flush. Older records retain their
+original totals. Correlation returns null for `zero_byte_writes` when
+older windows contribute. Missing timing fields are distinct from dropped
+events. Inspect both counters in `./verify-load`.
+
+A same-kernel guest trace of the SQLite and smoke fixtures showed 336
+data writes, 112 flushes and 112 successful zero-byte write completions.
+The old probe counted 448 writes and 56 missing timestamps. The revised
+probe counted the three categories separately with zero missing timestamps.

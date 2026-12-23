@@ -13,7 +13,7 @@ func TestProbe(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(s.Programs) != 25 || s.Maps["windows"].ValueSize != 64 || s.Maps["active"].ValueSize != 152 || s.Variables["disk_major"] == nil || s.Variables["disk_minor"] == nil {
+	if len(s.Programs) != 25 || s.Maps["windows"].ValueSize != 72 || s.Maps["active"].ValueSize != 152 || s.Variables["disk_major"] == nil || s.Variables["disk_minor"] == nil {
 		t.Fatal("unexpected ABI")
 	}
 	for _, name := range []string{"active", "sleeping"} {
@@ -28,8 +28,8 @@ func TestProbe(t *testing.T) {
 	}
 }
 func TestWindow(t *testing.T) {
-	got := aggregate([]counters{{2, 10, 2, 4, 5, 8, 3, 2}, {18, 100, 0, 7, 7, 7, 0, 0}, {2, 5, 1, 3, 7, 4, 0, 1}}, 2)
-	if got != (counters{2, 15, 3, 4, 7, 8, 3, 3}) {
+	got := aggregate([]counters{{2, 10, 2, 4, 5, 8, 3, 2, 7}, {18, 100, 0, 7, 7, 7, 0, 0, 90}, {2, 5, 1, 3, 7, 4, 0, 1, 2}}, 2)
+	if got != (counters{2, 15, 3, 4, 7, 8, 3, 3, 9}) {
 		t.Fatal(got)
 	}
 }

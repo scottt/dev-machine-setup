@@ -90,3 +90,16 @@ class Correlation(unittest.TestCase):
         self.assertEqual(tool["coverage"](blocks, notices),
                          dict(blocks=2, lost=4, missing_seconds=2, journal_suppressed=27))
         self.assertIsNone(tool["coverage"]({}, [])["missing_seconds"])
+
+    def test_zero_byte_writes_are_separate_from_missing_and_lost(self):
+        _, blocks, gaps, _ = tool["parse_trace"]([{"MESSAGE": line} for line in [
+            "block 1 6 2 0 0 0 2 0", "block 2 4 2 0 0 0 1 3 5",
+            "block 3 4 2 0 0 0 0 0 7", "block 4 0 0 0 0 0 0 0 0 0"]])
+        self.assertEqual(gaps, 1)
+        self.assertEqual(tool["coverage"](blocks, [])["lost"], 3)
+        def window(start):
+            return next(tool["correlate"]([(start*10**9, 4*10**9, "", "")], [], blocks))
+        self.assertIsNone(window(1)["zero_byte_writes"])
+        row = window(2)
+        self.assertEqual((row["writes"], row["flushes"], row["zero_byte_writes"],
+                          row["missing_timestamps"], row["lost"]), (8, 4, 12, 1, 3))

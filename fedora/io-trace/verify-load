@@ -80,6 +80,7 @@ for line in lines:
     check(kind != "gap", "Collector reported gap")
     if kind == "block":
         sec, *counters = map(int, values)
+        check(len(counters) in (7, 8), "Unknown device window format")
         check(sec not in windows, "Duplicate device window")
         windows[sec] = counters
     if kind.startswith("test_") and start <= int(values[0]) < end:
@@ -88,7 +89,9 @@ for line in lines:
             off.append((int(values[0]), int(values[2])))
 required = set(range(start // second, end // second + 1))
 missing = required - windows.keys()
-lost = sum(windows[t][-1] for t in required - missing)
+samples = [windows[t] for t in required - missing]
+lost = sum(w[6] for w in samples)
+empty = sum(w[7] for w in samples) if samples and all(len(w) == 8 for w in samples) else None
 suppression = subprocess.run(["journalctl", "-b", "--since", f"@{since}", "-o", "cat",
                               "-u", unit, "--grep", "^Suppressed "],
                              capture_output=True, text=True)
@@ -106,6 +109,7 @@ print(json.dumps(dict(seconds=round((end-start)/second, 2),
                       MiB_per_second=round(4096*second/(end-start), 1),
                       expected=expected, observed=counts, pauses=len(pauses), matched=matched,
                       windows=len(required), missing=len(missing), lost=lost,
+                      zero_byte_writes=empty, missing_timestamps=sum(w[5] for w in samples),
                       suppression=suppression.returncode == 0)))
 check(all(counts[k] == v for k, v in expected.items()) and matched == len(pauses)
       and not missing and not lost and suppression.returncode == 1

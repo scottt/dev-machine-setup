@@ -21,7 +21,7 @@ import (
 //go:embed probe.o
 var probe []byte
 
-type counters struct{ Second, Writes, Flushes, Queue, Service, Flush, Missing, Lost uint64 }
+type counters struct{ Second, Writes, Flushes, Queue, Service, Flush, Missing, Lost, EmptyWrites uint64 }
 
 func aggregate(all []counters, sec uint64) counters {
 	out := counters{Second: sec}
@@ -36,6 +36,7 @@ func aggregate(all []counters, sec uint64) counters {
 		out.Flush = max(out.Flush, v.Flush)
 		out.Missing += v.Missing
 		out.Lost += v.Lost
+		out.EmptyWrites += v.EmptyWrites
 	}
 	return out
 }
@@ -123,7 +124,7 @@ func run(device string) error {
 					log.Fatal(e)
 				}
 				t := aggregate(all, sec)
-				fmt.Printf("block %d %d %d %d %d %d %d %d\n", sec, t.Writes, t.Flushes, t.Queue, t.Service, t.Flush, t.Missing, t.Lost)
+				fmt.Printf("block %d %d %d %d %d %d %d %d %d\n", sec, t.Writes, t.Flushes, t.Queue, t.Service, t.Flush, t.Missing, t.Lost, t.EmptyWrites)
 			}
 		}
 	}()
