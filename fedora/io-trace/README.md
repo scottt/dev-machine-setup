@@ -50,3 +50,17 @@ repeated matches with consistent duration and compare quiet intervals.
 Check the system journal as an authorized reader and the gateway user
 journal under the user running the gateway. Run the fixture tests with
 `python3 -B -m unittest test_correlation`.
+
+For an explicit end-to-end control run `./verify-sqlite` after the first
+five seconds. It commits five disposable single-row SQLite updates under
+the home directory with FULL durability, reports the synthetic monotonic
+interval and verifies syncs and device samples. Exclude this interval from
+production attribution. It never opens the gateway database.
+
+In a network-disabled KVM guest using the build host kernel and a scratch
+Btrfs volume, the initial vfs_fsync_range hook missed the control despite
+successful attachment. The do_fsync hook captured both sync variants.
+With just the two service capabilities in the guest, 15 SQLite commits
+matched 45 sync calls. The longest took 2,184 ms with 2,181 ms inside
+Btrfs log sync. A virtual disk flush reached 1,662 ms in the overlapping
+windows. This validates the method only. Compare the actual host separately.

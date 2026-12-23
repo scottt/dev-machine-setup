@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Exercise a disposable same-filesystem SQLite file and check the live trace."""
+import ctypes
+from pathlib import Path
+import runpy
+import sqlite3
+import tempfile
+import time
+import re
+import subprocess
+import json
+import sys
+
+reader = runpy.run_path(str(Path(__file__).with_name("correlate")))
+partition = subprocess.check_output(["findmnt", "-no", "SOURCE", "-T", str(Path.home())],
+                                    text=True).split("[")[0].strip()
+disk = subprocess.check_output(["lsblk", "-ndo", "PKNAME", partition], text=True).strip()
+if not re.fullmatch("[A-Za-z0-9_-]+", disk):
+    sys.exit("Expected a home partition on a whole disk.")
+unit = f"io-trace@{disk}.service"
+subprocess.run(["systemctl", "is-active", "--quiet", unit], check=True)
+libc = ctypes.CDLL(None, use_errno=True)
+rows = []
+with tempfile.TemporaryDirectory(dir=Path.home(), prefix=".trace-check-") as directory:
+    db = sqlite3.connect(str(Path(directory) / "fixture.sqlite3"), isolation_level=None)
+    try:
+        db.executescript("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;"
+                         "CREATE TABLE fixture(n INTEGER); INSERT INTO fixture VALUES(0);")
+        if libc.prctl(15, b"gateway-store", 0, 0, 0):
+            raise OSError(ctypes.get_errno(), "Cannot set test thread name")
+        for i in range(5):
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE fixture SET n=n+1")
+            start = time.monotonic_ns()
+            db.execute("COMMIT")
+            rows.append((start, time.monotonic_ns(), "fixture", "synthetic"))
+            time.sleep(0.12)
+        if db.execute("SELECT n FROM fixture").fetchone() != (5,):
+            sys.exit("Unexpected transaction count")
+    finally:
+        db.close()
+time.sleep(4)
+spans, blocks, gaps, _ = reader["parse_trace"](reader["journal"](5, "-u", unit))
+results = list(reader["correlate"](rows, spans, blocks))
+print(json.dumps(dict(synthetic_start_ns=rows[0][0], synthetic_end_ns=rows[-1][1])))
+for result in results:
+    print(json.dumps(result))
+if gaps or any(r["sync_count"] < 1 or r["observed_seconds"] != r["seconds"] or
+               r.get("lost") or not r.get("writes") for r in results):
+    sys.exit("Incomplete data. Inspect probe attachment and journal visibility.")
