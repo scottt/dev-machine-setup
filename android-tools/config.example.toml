@@ -1,0 +1,8 @@
+[devices.tablet]
+serial = "EXAMPLE_TABLET"
+
+[devices.phone]
+serial = "EXAMPLE_PHONE"
+
+[defaults]
+device = "tablet"

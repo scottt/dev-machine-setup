@@ -1,0 +1,8 @@
+# Only these reviewed files belong in the public utility directory.
+*
+!.gitignore
+!README.md
+!config.example.toml
+!tablet_adb.py
+!test_tablet_adb.py
+!type-tablet-email

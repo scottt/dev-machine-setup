@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Type one ASCII email address into a focused Android email field. Never submits."""
+import argparse
+import os
+import re
+import stat
+import subprocess
+
+from tablet_adb import add_device_argument, check_email_focus, tablet_shell
+
+
+def read_email(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise SystemExit("Expected a regular file.")
+        raw = f.read(257)
+    address = raw.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
+    label = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    atom = r"[a-zA-Z0-9_+-]+"
+    if (len(address) > 254 or len(address.partition("@")[0]) > 64
+            or not re.fullmatch(rf"{atom}(?:\.{atom})*@{label}(?:\.{label})+", address)):
+        raise SystemExit("Expected one email address, e.g. name+tag@example.com.")
+    return address
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", help="File containing a single email address")
+    parser.add_argument("--package", required=True, help="Expected Android app package")
+    add_device_argument(parser)
+    args = parser.parse_args()
+
+    try:
+        adb = tablet_shell(args.serial, args.device)
+        email = read_email(args.file)
+        check_email_focus(adb, args.package)
+        # The allowlist above excludes shell syntax and Android input escapes.
+        subprocess.run(adb, input=f"input text '{email}'\n",
+                       text=True, check=True, timeout=15, capture_output=True)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        raise SystemExit("Check the email file, ADB connection and focused field.")
+    print("Email keystrokes sent. Check the address before tapping Continue.")
+
+
+if __name__ == "__main__":
+    main()
