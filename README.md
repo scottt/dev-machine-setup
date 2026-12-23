@@ -14,6 +14,11 @@ cd {fedora|mac}
 sudo ./setup-all
 ```
 
+## Silverblue Go development
+
+[Install the shared Go toolchains](silverblue/go-toolchains/README.md) for
+host and ChatGPT Desktop terminals. Projects can keep calling `go` and `gofmt`.
+
 ## Public examples and test records
 
 Use machine roles such as *build host*, *agent host*, and *desktop* in

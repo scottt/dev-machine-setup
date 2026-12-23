@@ -1,0 +1,66 @@
+#!/usr/bin/python3 -I
+"""Provision the shared, pinned Go launchers for the current desktop user."""
+import argparse
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from go_tool import BIN, DATA, PINS, bridge, desktop, image, trust_record
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def provision(minor):
+    version, digest = PINS[minor]
+    ref = image(minor)
+    subprocess.run(["podman", "pull", "--policy=missing", ref], check=True)
+    actual = output("podman", "run", "--rm", "--pull=never", "--network=none",
+                    "-e", "GOTOOLCHAIN=local", ref, "go", "version")
+    if actual != f"go version go{version} linux/amd64":
+        raise SystemExit(f"Unexpected compiler: {actual}")
+    print(actual, flush=True)
+    ident = output("podman", "image", "inspect", "--format", "{{.Id}}", ref)
+    pin = f"devsetup-go-{version}-{digest[:12]}"
+    pins = output("buildah", "containers", "--format", "{{.ContainerName}}").splitlines()
+    if pin not in pins:
+        subprocess.run(["buildah", "from", "--pull=never", "--name", pin, ident], check=True)
+    if output("buildah", "inspect", "--type", "container", "--format", "{{.FromImageID}}", pin) != ident:
+        raise SystemExit(f"Unexpected Buildah pin {pin}")
+
+
+def main():
+    if desktop():
+        bridge(Path(__file__).resolve(), sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trust-playbook", type=Path, metavar="REPO")
+    args = parser.parse_args()
+    if args.trust_playbook:
+        record = trust_record(args.trust_playbook.resolve())
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.touch()
+        return
+    if platform.machine() != "x86_64" or os.getuid() == 0:
+        raise SystemExit("Run as a normal user on an x86_64 Silverblue host")
+    target = DATA / "go_tool.py"
+    links = [BIN / (cmd + suffix) for cmd in ("go", "gofmt") for suffix in ("", *PINS)]
+    for link in links:
+        if os.path.lexists(link) and (not link.is_symlink() or link.readlink() != target):
+            raise SystemExit(f"Unmanaged executable at {link}")
+    for minor in PINS:
+        provision(minor)
+    BIN.mkdir(parents=True, exist_ok=True)
+    DATA.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["install", "-m755", Path(__file__).with_name("go_tool.py"), target], check=True)
+    for link in links:
+        if not link.is_symlink():
+            link.symlink_to(target)
+
+
+if __name__ == "__main__":
+    main()

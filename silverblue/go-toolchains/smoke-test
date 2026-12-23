@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run from either terminal after installation. Use a shared path, not guest /tmp.
+set -euo pipefail
+mkdir -p "$HOME/.cache"
+work=$(mktemp -d "$HOME/.cache/go-smoke.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir 'example project'
+cd 'example project'
+printf 'module example.org/check\n\ngo 1.24\n' >go.mod
+printf 'package main\nfunc main(){println("ok")}\n' >main.go
+go version | grep -F 'go1.24.'
+go1.26 version | grep -F 'go1.26.'
+gofmt -w main.go
+test -z "$(gofmt -l main.go)"
+go build -o 'output file' .
+test -O 'output file'
+test "$('./output file' 2>&1)" = ok
+printf 'go 1.26\nuse "./example project"\n' >../go.work
+go version | grep -F 'go1.26.'
+GOWORK=off go version | grep -F 'go1.24.'
+if go1.24 build .; then echo "Expected workspace version failure" >&2; exit 1; fi
+cd ..
+GOWORK=off go -C 'example project' version | grep -F 'go1.24.'
+echo "Go launcher smoke test passed"
