@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+unit=io-trace@
+dst=/usr/local/libexec/devsetup-io-trace
+if (( EUID == 0 )); then
+  [[ $# == 2 && $1 == install && $2 =~ ^[a-zA-Z0-9_-]+$ && -r /sys/block/$2/dev ]] || exit 2
+  export PATH=/usr/sbin:/usr/bin
+  service="$unit$2.service"
+  unitfile=/etc/systemd/system/io-trace@.service
+  install -d -m755 /usr/local/libexec
+  staging=$(mktemp -d /usr/local/libexec/.io-trace.XXXXXXXX)
+  trap 'rm -rf -- "$staging"' EXIT
+  install -o root -g root -m755 .build/io-trace "$staging/new"
+  install -o root -g root -m644 io-trace@.service "$staging/unit"
+  if [[ -e $dst ]]; then cp -a "$dst" "$staging/old"; fi
+  if [[ -e $unitfile ]]; then cp -a "$unitfile" "$staging/oldunit"; fi
+  prior=0
+  if systemctl is-active --quiet "$service"; then prior=1; fi
+  rollback() {
+    trap - ERR
+    set +e
+    journalctl --no-pager -u "$service" -n 16 -o cat
+    systemctl stop "$service"
+    if [[ -e $staging/old ]]; then mv -fT "$staging/old" "$dst"; else rm -f "$dst"; fi
+    if [[ -e $staging/oldunit ]]; then cp -a "$staging/oldunit" "$unitfile"; else rm -f "$unitfile"; fi
+    systemctl daemon-reload
+    if ((prior)); then systemctl start "$service"; fi
+    exit 1
+  }
+  trap rollback ERR
+  mv -fT "$staging/new" "$dst"
+  install -m644 "$staging/unit" "$unitfile"
+  restorecon "$dst" "$unitfile"
+  systemctl daemon-reload
+  systemctl reset-failed "$service" 2>/dev/null || true
+  systemctl restart "$service"
+  invocation=$(systemctl show -p InvocationID --value "$service")
+  ready=0
+  for i in {1..15}; do
+    if journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep '^ready probes=13 '; then ready=1; break; fi
+    sleep 1
+  done
+  test "$ready" = 1
+  systemctl is-active --quiet "$service"
+  systemctl enable "$service"
+  trap - ERR
+  exit
+fi
+
+[[ $# == 0 ]] || exit 2
+device=$(lsblk -ndo PKNAME "$(findmnt -no SOURCE -T "$HOME" | cut -d'[' -f1)")
+[[ $device =~ ^[a-zA-Z0-9_-]+$ && -r /sys/block/$device/dev ]] || { echo 'Need a partition on a local disk.' >&2; exit 1; }
+if [[ ! -x .build/io-trace ]] || find main.go go.mod go.sum bpf/io.c build -newer .build/io-trace | grep .; then ./build; fi
+.build/io-trace check
+sudo -- "$PWD/setup" install "$device"
+.build/io-trace smoke
+sleep 4
+systemctl is-active "io-trace@$device.service"
+systemctl is-enabled "io-trace@$device.service"
+echo "Installed. Ask the agent to verify the capture."

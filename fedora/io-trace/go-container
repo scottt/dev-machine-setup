@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p .build
+exec podman run --rm --pull=missing -v "$PWD:/src:Z" -w /src \
+  -e GOTOOLCHAIN=local -e CGO_ENABLED=0 -e GOMODCACHE=/src/.build/mod -e GOCACHE=/src/.build/cache \
+  docker.io/library/golang@sha256:a446c5af8caa4baa7ca94c57ed5c790ad749df3e5795c2fbf429c54c6488655a "$@"

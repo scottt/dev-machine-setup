@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+./go-container go mod download
+image=${CLANG_IMAGE:-localhost/apm-clang-lsp:latest}
+podman run --rm --network none --pull=never -v "$PWD:/src:Z" -w /src "$image" \
+  clang -O2 -g -Wall -Werror -target bpfel -I.build/mod/github.com/cilium/ebpf@v0.22.0/examples/headers -c bpf/io.c -o probe.o
+./go-container sh -ec 'go test -mod=readonly ./... && go build -mod=readonly -trimpath -o .build/io-trace .'
+.build/io-trace check
