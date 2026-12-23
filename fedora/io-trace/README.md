@@ -122,3 +122,29 @@ with likely journal sequences lasting 0.133, 0.198 and 0.101 ms. Blocked
 times during commit were 275, 249 and 193 ms. Each runnable wait totaled
 under 0.05 ms. The earlier 1,426 ms clock update predates these hooks.
 Its cause remains open pending a new sample.
+
+### Checking coverage under write load
+
+The tracer alone uses a journal burst of 65,536 records per second. Setup
+checks the effective systemd properties. Both correlation modes report
+`journal_suppressed` for the unit across restarts in the requested interval
+and `missing_seconds` between observed device windows. A zero kernel loss
+counter alone cannot establish completeness. Fixed hash maps hold up to
+1,024 concurrent records each for I/O and scheduler spans. Failed insertions
+increment the loss counter. Exiting tasks skip scheduler insertion.
+
+Run `./verify-load` as the desktop user during a planned load test, with
+other synthetic probes stopped. Allow about 40 seconds, 1 GiB free on the
+home volume and space for roughly 70,000 journal entries. The test writes
+4 GiB through a temporary 128 MiB file. It checks the same service invocation,
+32 opens with O_CREAT, 65,536 positional writes, 256 fdatasyncs, individual
+off-CPU matches for 2,048 deliberate pauses, consecutive device seconds,
+kernel loss, collector gaps and journal suppression. Exclude this interval
+from production latency analysis. A pass covers the measured workload.
+Device windows aggregate the whole disk and cannot prove attribution or
+timestamp availability for every block request.
+
+In a disposable guest with the build host kernel, 96 concurrent one-second
+sleeps yielded 3 spans over 900 ms with the old LRU maps and 96 with the
+fixed hashes. Repeating 96 short-lived threads in 13 waves yielded 1,248
+of 1,248 spans over 190 ms for 200 ms sleeps, with zero reported loss.

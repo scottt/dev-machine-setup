@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Bounded synthetic write pressure and end-to-end journal accounting."""
+import collections
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+
+def command(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def prop(unit, key):
+    return command("systemctl", "show", unit, "-p", key, "--value")
+
+
+def check(condition, detail):
+    if not condition:
+        raise SystemExit(detail)
+
+
+home = Path.home()
+partition = command("findmnt", "-no", "SOURCE", "-T", str(home)).split("[")[0]
+disk = command("lsblk", "-ndo", "PKNAME", partition)
+check(re.fullmatch("[A-Za-z0-9_-]+", disk), "Expected one home disk")
+unit = f"io-trace@{disk}.service"
+invocation = prop(unit, "InvocationID")
+check(invocation and prop(unit, "ActiveState") == "active", "Inactive collector")
+check((prop(unit, "LogRateLimitIntervalUSec"), prop(unit, "LogRateLimitBurst"))
+      == ("1s", "65536"), "Install the updated tracer unit first")
+check(os.statvfs(home).f_bavail * os.statvfs(home).f_frsize > 2**30, "Need 1 GiB free")
+clock = time.monotonic_ns
+second = 10**9
+libc = ctypes.CDLL(None, use_errno=True)
+expected = collections.Counter()
+pauses = []
+# 128 MiB circular file, 32 x 2,048 writes of 64 KiB, syncing every 16 MiB.
+# Pace groups of 32 writes so an idle host cannot be flooded in one burst.
+with tempfile.TemporaryDirectory(prefix=".trace-load-", dir=home) as root:
+    data = os.urandom(65536)
+    since = int(time.time()) - 1
+    check(libc.prctl(15, b"io-trace-test", 0, 0, 0) == 0, "Cannot name fixture")
+    start = clock()
+    try:
+        for cycle in range(32):
+            fd = os.open(Path(root) / "ring", os.O_CREAT | os.O_RDWR, 0o600)
+            expected["test_create"] += 1
+            try:
+                for batch in range(64):
+                    then = clock()
+                    for j in range(32):
+                        offset = (32 * batch + j) * len(data)
+                        check(os.pwrite(fd, data, offset) == len(data), "Short write")
+                        expected["test_write"] += 1
+                    if batch % 8 == 7:
+                        os.fdatasync(fd)
+                        expected["test_sync"] += 1
+                    before = clock()
+                    time.sleep(max(.002, (then + second // 64 - before) / second))
+                    pauses.append((before, clock()))
+            finally:
+                os.close(fd)
+        end = clock()
+    finally:
+        check(libc.prctl(15, b"trace-finished", 0, 0, 0) == 0, "Cannot clear fixture name")
+time.sleep(5)
+check(prop(unit, "InvocationID") == invocation, "Collector restarted")
+lines = command("journalctl", "-b", "--since", f"@{since}", "-o", "cat",
+                "--no-pager", f"_SYSTEMD_INVOCATION_ID={invocation}").splitlines()
+counts = collections.Counter()
+off = []
+windows = {}
+for line in lines:
+    kind, *values = line.split()
+    check(kind != "gap", "Collector reported gap")
+    if kind == "block":
+        sec, *counters = map(int, values)
+        check(sec not in windows, "Duplicate device window")
+        windows[sec] = counters
+    if kind.startswith("test_") and start <= int(values[0]) < end:
+        counts[kind] += 1
+        if kind == "test_offcpu":
+            off.append((int(values[0]), int(values[2])))
+required = set(range(start // second, end // second + 1))
+missing = required - windows.keys()
+lost = sum(windows[t][-1] for t in required - missing)
+suppression = subprocess.run(["journalctl", "-b", "--since", f"@{since}", "-o", "cat",
+                              "-u", unit, "--grep", "^Suppressed "],
+                             capture_output=True, text=True)
+check(suppression.returncode in (0, 1), "Cannot check journal suppression")
+# Require an observed off-CPU interval during every deliberate pause.
+off.sort()
+i = matched = 0
+for a, b in pauses:
+    while i < len(off) and off[i][1] <= a:
+        i += 1
+    if i < len(off) and off[i][0] < b:
+        matched += 1
+        i += 1
+print(json.dumps(dict(seconds=round((end-start)/second, 2),
+                      MiB_per_second=round(4096*second/(end-start), 1),
+                      expected=expected, observed=counts, pauses=len(pauses), matched=matched,
+                      windows=len(required), missing=len(missing), lost=lost,
+                      suppression=suppression.returncode == 0)))
+check(all(counts[k] == v for k, v in expected.items()) and matched == len(pauses)
+      and not missing and not lost and suppression.returncode == 1
+      and sum(windows[t][0] for t in required) > 0, "Incomplete trace coverage")

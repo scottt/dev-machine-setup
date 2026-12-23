@@ -43,6 +43,8 @@ if (( EUID == 0 )); then
   done
   test "$ready" = 1
   systemctl is-active --quiet "$service"
+  test "$(systemctl show -p LogRateLimitIntervalUSec --value "$service")" = 1s
+  test "$(systemctl show -p LogRateLimitBurst --value "$service")" = 65536
   systemctl enable "$service"
   trap - ERR
   exit

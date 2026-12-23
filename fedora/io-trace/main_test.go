@@ -16,6 +16,11 @@ func TestProbe(t *testing.T) {
 	if len(s.Programs) != 25 || s.Maps["windows"].ValueSize != 64 || s.Maps["active"].ValueSize != 152 || s.Variables["disk_major"] == nil || s.Variables["disk_minor"] == nil {
 		t.Fatal("unexpected ABI")
 	}
+	for _, name := range []string{"active", "sleeping"} {
+		if m := s.Maps[name]; m == nil || m.Type != ebpf.Hash || m.MaxEntries != 1024 {
+			t.Fatalf("%s must retain in-flight records or explicitly fail insertion", name)
+		}
+	}
 	for _, p := range s.Programs {
 		if p.Type != ebpf.Tracing || p.AttachTo == "" {
 			t.Fatal(p.Name)

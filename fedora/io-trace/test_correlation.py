@@ -83,3 +83,10 @@ class Correlation(unittest.TestCase):
             self.assertEqual(partial["coverage"], "incomplete")
             self.assertNotIn("clock_overlap", partial)
             self.assertNotIn("commit_overlap", partial)
+
+    def test_journal_loss_is_independent_of_kernel_loss(self):
+        blocks = {3: (0,)*7, 6: (0,)*6+(4,)}
+        notices = [{"MESSAGE": f"Suppressed {n} messages from test.service"} for n in (8, 19)]
+        self.assertEqual(tool["coverage"](blocks, notices),
+                         dict(blocks=2, lost=4, missing_seconds=2, journal_suppressed=27))
+        self.assertIsNone(tool["coverage"]({}, [])["missing_seconds"])

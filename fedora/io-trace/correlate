@@ -211,6 +211,17 @@ def clock_rows(lines, events, blocks=None):
         yield result
 
 
+def coverage(blocks, notices):
+    suppressed = 0
+    for notice in notices:
+        match = re.match(r"Suppressed ([0-9]+) messages? from ", notice["MESSAGE"])
+        if match:
+            suppressed += int(match[1])
+    return dict(blocks=len(blocks), lost=sum(b[-1] for b in blocks.values()),
+                missing_seconds=max(blocks)-min(blocks)+1-len(blocks) if blocks else None,
+                journal_suppressed=suppressed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=15)
@@ -227,6 +238,10 @@ def main():
                                        text=True).strip()
     if not re.fullmatch("[A-Za-z0-9_-]+", disk):
         parser.error("supply a whole device name with --disk")
+    unit = f"io-trace@{disk}.service"
+    # Journald emits suppression notices under its own invocation. Count all
+    # notices for the unit in the requested period, including before restarts.
+    notices = journal(args.minutes, "-u", unit, "--grep", "^Suppressed ")
     if args.clock:
         invocation = subprocess.check_output(["systemctl", "show", "-p", "InvocationID",
                                               "--value", f"io-trace@{disk}.service"], text=True).strip()
@@ -243,15 +258,14 @@ def main():
         for row in clock_rows((x for x in gateway if int(x["__MONOTONIC_TIMESTAMP"]) >=
                                min(blocks)*1000000), events, blocks):
             print(json.dumps(row))
-        print(json.dumps(dict(blocks=len(blocks), gaps=gaps, lost=sum(b[-1] for b in blocks.values()),
-                              missing_seconds=max(blocks)-min(blocks)+1-len(blocks))), file=sys.stderr)
+        print(json.dumps(dict(gaps=gaps, **coverage(blocks, notices))), file=sys.stderr)
         return
     spans, blocks, gaps, ready = parse_trace(journal(args.minutes, "-u", f"io-trace@{disk}.service"))
     rows = commits(journal(args.minutes, "--user", "-u", "prehend-remote-mcp-gateway.service",
                            "--grep", "^store_latency event=caller_complete "))
     results = list(correlate(rows, spans, blocks))
-    print(json.dumps(dict(ready=ready, syncs=len(spans), blocks=len(blocks), gaps=gaps,
-                          lost=sum(b[-1] for b in blocks.values()), commits=len(results),
+    print(json.dumps(dict(ready=ready, syncs=len(spans), gaps=gaps,
+                          **coverage(blocks, notices), commits=len(results),
                           matched=sum(bool(r["sync_count"]) for r in results))))
     for item in results:
         print(json.dumps(item))

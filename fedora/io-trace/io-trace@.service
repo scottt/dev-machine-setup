@@ -28,8 +28,9 @@ TasksMax=48
 Environment=GOMAXPROCS=2
 Restart=on-failure
 RestartSec=10
-LogRateLimitIntervalSec=30
-LogRateLimitBurst=1500
+# Allow short write bursts without changing limits for any other service.
+LogRateLimitIntervalSec=1s
+LogRateLimitBurst=65536
 
 [Install]
 WantedBy=multi-user.target

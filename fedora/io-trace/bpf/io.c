@@ -4,14 +4,16 @@ char LICENSE[] SEC("license") = "GPL";
 
 // Times are CLOCK_MONOTONIC ns. Only the selected thread's operations produce
 // individual events. No paths, addresses, payloads or IDs leave the kernel.
+// In-flight records must never be silently evicted. A full fixed hash
+// returns an insertion error which is counted in the device window.
 struct span {
     u64 start, end, log_ns, commit_ns, ordered_ns, wait_ns, sleep_ns;
     u64 kind, create_ns, buffered_ns, throttle_ns;
     u64 enter[8];
 };
 struct {
-    __uint(type, BPF_MAP_TYPE_LRU_HASH);
-    __uint(max_entries, 64);
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1024);
     __type(key, u64);
     __type(value, struct span);
 } active SEC(".maps");
@@ -41,6 +43,7 @@ static __always_inline struct totals *bucket(u64 now) {
 }
 
 struct task_struct {
+    unsigned int flags;
     int pid;
     char comm[16];
     struct task_struct *group_leader;
@@ -125,8 +128,8 @@ PHASE(balance_dirty_pages, throttle, 7)
 // Tasks are keyed internally by TID. No identity is copied to userspace.
 struct offcpu { u64 start, wake, end, fixture; };
 struct {
-    __uint(type, BPF_MAP_TYPE_LRU_HASH);
-    __uint(max_entries, 64);
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1024);
     __type(key, u32);
     __type(value, struct offcpu);
 } sleeping SEC(".maps");
@@ -135,7 +138,8 @@ SEC("tp_btf/sched_switch")
 int switching(u64 *ctx) {
     struct task_struct *prev = (void *)ctx[1], *next = (void *)ctx[2];
     int scope = selected(prev);
-    if (scope) {
+    // PF_EXITING tasks may never switch back in. Do not retain their TIDs.
+    if (scope && !(prev->flags & 0x4)) {
         u32 key = prev->pid;
         u64 now = bpf_ktime_get_ns();
         struct offcpu v = {.start=now, .fixture=scope==2, .wake=(ctx[0] || !ctx[3]) ? now : 0};
