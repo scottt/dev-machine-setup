@@ -103,3 +103,18 @@ class Correlation(unittest.TestCase):
         row = window(2)
         self.assertEqual((row["writes"], row["flushes"], row["zero_byte_writes"],
                           row["missing_timestamps"], row["lost"]), (8, 4, 12, 1, 3))
+
+    def test_secondary_windows_and_shared_loss(self):
+        lines = [{"MESSAGE": text} for text in [
+            "block 1 7 2 0 0 0 0 3 0", "block_other 1 42 6 0 0 0 0 0 0",
+            "block_other 2 42 6 0 0 0 0 0 0",
+            "sync 1000000000 1003000000 0 0 0 0 0 2000000 1000000",
+            "create 1000000000 1002000000 0 900000",
+            "write 1000000000 1003000000 0 0 700000"]]
+        spans, blocks, gaps, _ = tool["parse_trace"](lines, "block_other")
+        self.assertEqual((gaps, list(blocks), blocks[1][0], blocks[1][6]), (1, [1], 42, 3))
+        self.assertEqual(tool["parse_trace"](lines)[1][1][0], 7)
+        row, = tool["correlate"]([(10**9, 2*10**9, "", "")], spans, blocks)
+        self.assertEqual((row["xfs_sync_ms"], row["xfs_force_ms"]), (2, 1))
+        detail = tool["breakdown"](tool["intervals"](lines), 10**9, 2*10**9)
+        self.assertEqual((detail["xfs_create_ms"], detail["xfs_buffered_ms"]), (.9, .7))

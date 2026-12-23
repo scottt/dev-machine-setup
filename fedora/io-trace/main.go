@@ -14,6 +14,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strings"
 	"time"
 	"unsafe"
 )
@@ -49,7 +50,7 @@ func now() uint64 {
 	return uint64(ts.Nano()) / 1e9
 }
 
-func spec() (*ebpf.CollectionSpec, error) {
+func spec(dual bool) (*ebpf.CollectionSpec, error) {
 	s, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(probe))
 	if err != nil {
 		return nil, err
@@ -58,31 +59,54 @@ func spec() (*ebpf.CollectionSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range s.Programs {
+	var xfs *btf.Spec
+	if dual {
+		xfs, err = btf.LoadKernelModuleSpec("xfs")
+		if err != nil {
+			return nil, err
+		}
+	}
+	for id, p := range s.Programs {
+		target := k
+		if strings.HasPrefix(p.AttachTo, "xfs_") {
+			if !dual {
+				delete(s.Programs, id)
+				continue
+			}
+			target = xfs
+		}
 		name := p.AttachTo
 		if p.AttachType == ebpf.AttachTraceRawTp {
 			name = "btf_trace_" + name
 		}
-		if _, err := k.AnyTypeByName(name); err != nil {
+		if _, err := target.AnyTypeByName(name); err != nil {
 			return nil, fmt.Errorf("missing %s: %w", name, err)
 		}
 	}
 	return s, nil
 }
 
-func run(device string) error {
+func diskID(device string) (uint32, uint32, error) {
 	if !regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$").MatchString(device) {
-		return fmt.Errorf("invalid disk")
+		return 0, 0, fmt.Errorf("invalid disk")
 	}
 	raw, err := os.ReadFile("/sys/block/" + device + "/dev")
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	var major, minor uint32
 	if _, err = fmt.Sscanf(string(raw), "%d:%d", &major, &minor); err != nil {
+		return 0, 0, err
+	}
+	return major, minor, nil
+}
+
+func run(device, extra string) error {
+	major, minor, err := diskID(device)
+	if err != nil {
 		return err
 	}
-	s, err := spec()
+	s, err := spec(extra != "")
 	if err != nil {
 		return err
 	}
@@ -91,6 +115,23 @@ func run(device string) error {
 	}
 	if err = s.Variables["disk_minor"].Set(minor); err != nil {
 		return err
+	}
+	labels := []string{"block"}
+	if extra != "" {
+		a, b, e := diskID(extra)
+		if e != nil {
+			return e
+		}
+		if a == 0 || (a == major && b == minor) {
+			return fmt.Errorf("need distinct disks")
+		}
+		if err = s.Variables["xfs_major"].Set(a); err != nil {
+			return err
+		}
+		if err = s.Variables["xfs_minor"].Set(b); err != nil {
+			return err
+		}
+		labels = append(labels, "block_"+extra)
 	}
 	c, err := ebpf.NewCollection(s)
 	if err != nil {
@@ -103,13 +144,23 @@ func run(device string) error {
 	}
 	defer r.Close()
 	for name, p := range c.Programs {
-		l, e := link.AttachTracing(link.TracingOptions{Program: p, AttachType: s.Programs[name].AttachType})
+		var l link.Link
+		var e error
+		prog := s.Programs[name]
+		switch {
+		case strings.HasPrefix(prog.SectionName, "kprobe/"):
+			l, e = link.Kprobe(prog.AttachTo, p, nil)
+		case strings.HasPrefix(prog.SectionName, "kretprobe/"):
+			l, e = link.Kretprobe(prog.AttachTo, p, nil)
+		default:
+			l, e = link.AttachTracing(link.TracingOptions{Program: p, AttachType: prog.AttachType})
+		}
 		if e != nil {
 			return fmt.Errorf("attach %s: %w", name, e)
 		}
 		defer l.Close()
 	}
-	fmt.Printf("ready probes=%d disk=%d:%d\n", len(c.Programs), major, minor)
+	fmt.Printf("ready probes=%d disk=%d:%d secondary=%s\n", len(c.Programs), major, minor, extra)
 	go func() {
 		sec := now() + 1
 		for range time.Tick(time.Second) {
@@ -119,12 +170,14 @@ func run(device string) error {
 				sec = end - 14
 			}
 			for ; sec+1 < end; sec++ {
-				var all []counters
-				if e := c.Maps["windows"].Lookup(uint32(sec%16), &all); e != nil {
-					log.Fatal(e)
+				for slot, label := range labels {
+					var all []counters
+					if e := c.Maps["windows"].Lookup(uint32(sec%16)+uint32(16*slot), &all); e != nil {
+						log.Fatal(e)
+					}
+					t := aggregate(all, sec)
+					fmt.Printf("%s %d %d %d %d %d %d %d %d %d\n", label, sec, t.Writes, t.Flushes, t.Queue, t.Service, t.Flush, t.Missing, t.Lost, t.EmptyWrites)
 				}
-				t := aggregate(all, sec)
-				fmt.Printf("block %d %d %d %d %d %d %d %d %d\n", sec, t.Writes, t.Flushes, t.Queue, t.Service, t.Flush, t.Missing, t.Lost, t.EmptyWrites)
 			}
 		}
 	}()
@@ -153,10 +206,10 @@ func decode(raw []byte) (string, error) {
 		}
 		return fmt.Sprintf("%soffcpu %d %d %d", prefix, v[0], v[1], v[2]), nil
 	}
-	if len(raw) != 88 {
+	if len(raw) != 120 {
 		return "", fmt.Errorf("bad sample length")
 	}
-	var v [11]uint64
+	var v [15]uint64
 	if err := binary.Read(bytes.NewReader(raw), binary.LittleEndian, &v); err != nil {
 		return "", err
 	}
@@ -167,11 +220,11 @@ func decode(raw []byte) (string, error) {
 	}
 	switch v[7] {
 	case 0:
-		return fmt.Sprintf(prefix+"sync %d %d %d %d %d %d %d", v[0], v[1], v[2], v[3], v[4], v[5], v[6]), nil
+		return fmt.Sprintf(prefix+"sync %d %d %d %d %d %d %d %d %d", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[11], v[12]), nil
 	case 1:
-		return fmt.Sprintf(prefix+"create %d %d %d", v[0], v[1], v[8]), nil
+		return fmt.Sprintf(prefix+"create %d %d %d %d", v[0], v[1], v[8], v[13]), nil
 	case 2:
-		return fmt.Sprintf(prefix+"write %d %d %d %d", v[0], v[1], v[9], v[10]), nil
+		return fmt.Sprintf(prefix+"write %d %d %d %d %d", v[0], v[1], v[9], v[10], v[14]), nil
 	default:
 		return "", fmt.Errorf("bad sample kind")
 	}
@@ -208,18 +261,20 @@ func main() {
 	log.SetFlags(0)
 	var err error
 	switch {
-	case len(os.Args) == 2 && os.Args[1] == "check":
+	case (len(os.Args) == 2 || (len(os.Args) == 3 && os.Args[2] == "xfs")) && os.Args[1] == "check":
 		var s *ebpf.CollectionSpec
-		s, err = spec()
+		s, err = spec(len(os.Args) == 3)
 		if err == nil {
 			fmt.Println("kernel BTF targets found:", len(s.Programs))
 		}
 	case len(os.Args) == 2 && os.Args[1] == "smoke":
 		err = smoke()
 	case len(os.Args) == 3 && os.Args[1] == "run":
-		err = run(os.Args[2])
+		err = run(os.Args[2], "")
+	case len(os.Args) == 4 && os.Args[1] == "run":
+		err = run(os.Args[2], os.Args[3])
 	default:
-		log.Fatal("usage: io-trace check | smoke | run DISK")
+		log.Fatal("usage: io-trace check [xfs] | smoke | run DISK [XFS_DISK]")
 	}
 	if err != nil {
 		log.Fatal(err)

@@ -3,7 +3,7 @@
 Run `~/work/dev-machine-setup/fedora/io-trace/setup` as the desktop user.
 The script builds first if necessary, prompts once for sudo, installs a
 root-owned executable and a system service for the disk under the home
-partition, waits for all 25 attachments, then enables it at boot. It
+partition, waits for 25 attachments (33 with XFS), then enables it at boot. It
 generates a private test file, runs fsync and fdatasync and deletes that temporary file.
 Use only a reviewed checkout and trusted local build artifacts. The service
 uses a dynamic user with CAP_BPF and CAP_PERFMON. No runtime container,
@@ -17,6 +17,38 @@ local image ID if needed. The code uses cilium/ebpf headers and loader
 from the same checked Go module. A matching x86-64 kernel BTF and built-in Btrfs
 are required. Kernel updates can change hook availability. Check unit health
 after upgrades. A failed attachment must be investigated before relying on data.
+
+## A second disk with XFS
+
+Setup detects a writable XFS partition containing the path
+`$HOME/git` (including a bind mount). Set `IO_TRACE_XFS_DIR` to another
+writable directory on that filesystem for setup and verification if needed.
+The two partitions must be on distinct local disks. The installer writes
+the secondary disk name to the installed unit. Check the disk mapping
+after hardware changes or device renumbering and rerun setup if needed.
+The XFS module and its BTF must be available when the service starts.
+
+Use only the home disk's service. A single collector attaches the shared
+thread and completion probes once. Each disk gets 16 per-CPU buckets.
+The primary emits `block` and the secondary emits `block_DISK` each second.
+Thread loss is shared and recorded once on the primary. The reader carries
+this loss over to the secondary and rejects unpaired secondary windows.
+Run `./correlate --disk DISK` with a whole disk name, optionally with
+`--clock`. This selects device statistics. Thread timings still cover
+all selected threads, so temporal overlap alone cannot associate a disk
+request with a particular syscall.
+
+Four pairs of perf kprobes time xfs_create, xfs_file_buffered_write,
+xfs_file_fsync and xfs_log_force_seq inside selected operations. Log
+forcing can be nested in sync. A zero duration can mean a path was skipped
+or a probe missed a call. No extra capabilities are required. The reader
+accepts the old shorter records as well.
+
+Run `./verify-load --xfs` and `./verify-load` separately. Each writes
+4 GiB. The XFS control checks for nonzero create and log-force samples,
+a matching XFS phase for each buffered write and sync, and paired device
+windows. The Btrfs control rejects unexpected XFS phases. The fixture
+uses a shared test thread name, so avoid running two copies simultaneously.
 
 ## For agents
 
@@ -171,3 +203,15 @@ A same-kernel guest trace of the SQLite and smoke fixtures showed 336
 data writes, 112 flushes and 112 successful zero-byte write completions.
 The old probe counted 448 writes and 56 missing timestamps. The revised
 probe counted the three categories separately with zero missing timestamps.
+
+### Dual-disk verification
+
+In a two-disk guest, writes on the scratch Btrfs disk left the idle XFS
+disk at zero and the converse held during XFS smoke tests. The build host
+then passed separate paced 4 GiB tests on both NVMe disks. Each matched
+65,536 positional writes, 256 syncs, 32 opens and 2,048 pauses with no
+missing windows, timestamp gaps, reported event loss or suppression.
+XFS recorded one actual creation, all buffered writes and syncs, and nine
+log forces. The Btrfs run recorded no XFS phases. Five additional Btrfs
+SQLite controls each matched three syncs. These are coverage tests under
+background activity. Their throughputs are unsuitable for ranking disks.

@@ -21,20 +21,24 @@ def journal(minutes, *args):
             raise RuntimeError("journal query failed")
 
 
-def parse_trace(lines):
+def parse_trace(lines, label="block"):
     spans, blocks = [], {}
     gaps = ready = 0
+    shared_loss = {}
     for line in lines:
         parts = line["MESSAGE"].split()
+        if label != "block" and len(parts) in (9, 10) and parts[0] == "block":
+            if all(re.fullmatch("[0-9]{1,20}", p) for p in parts[1:]):
+                shared_loss[int(parts[1])] = int(parts[8])
         if not parts:
             continue
         if parts[0] == "ready":
             ready += 1
         if parts[0] == "gap":
             gaps += 1
-        if parts[0] not in ("sync", "block"):
+        if parts[0] not in ("sync", label):
             continue
-        if len(parts) not in ((8,) if parts[0] == "sync" else (9, 10)) or not all(
+        if len(parts) not in ((8, 10) if parts[0] == "sync" else (9, 10)) or not all(
                 re.fullmatch("[0-9]{1,20}", p) for p in parts[1:]):
             gaps += 1
             continue
@@ -46,6 +50,13 @@ def parse_trace(lines):
                 gaps += 1
         else:
             blocks[row[0]] = row[1:]
+    if label != "block":
+        for sec, row in list(blocks.items()):
+            if sec not in shared_loss:
+                gaps += 1
+                del blocks[sec]
+            else:
+                blocks[sec] = (*row[:6], shared_loss[sec], *row[7:])
     return sorted(spans), blocks, gaps, ready
 
 
@@ -100,7 +111,10 @@ def correlate(rows, spans, blocks):
             matches = [m for m in matches if start <= m[0] and m[1] <= end]
             result["complete_spans"] = len(matches)
         if matches:
-            for j, name in enumerate(("log", "transaction", "ordered", "wait", "io_sleep"), 2):
+            for j, name in enumerate(("log", "transaction", "ordered", "wait", "io_sleep",
+                                      "xfs_sync", "xfs_force"), 2):
+                if any(len(m) <= j for m in matches):
+                    continue
                 result[name+"_ms"] = round(sum(x[j] for x in matches)/1e6, 3)
         if windows:
             # Legacy windows include logical write completions in writes.
@@ -120,8 +134,8 @@ def intervals(lines):
     events = []
     for line in lines:
         fields = line["MESSAGE"].split()
-        if not fields or len(fields) != {"create": 4, "write": 5, "offcpu": 4,
-                                         "sync": 8}.get(fields[0]):
+        if not fields or len(fields) not in {"create": (4, 5), "write": (5, 6), "offcpu": (4,),
+                                              "sync": (8, 10)}.get(fields[0], ()):
             continue
         if not all(re.fullmatch("[0-9]{1,20}", x) for x in fields[1:]):
             continue
@@ -153,8 +167,8 @@ def breakdown(events, left, right):
             else:
                 add("unknown", hi-lo)
         elif a >= left and b <= right:
-            keys = {"create": ("btrfs_create",), "write": ("buffered", "balance_dirty_pages"),
-                    "sync": ("log", "transaction", "ordered", "wait", "io_sleep")}
+            keys = {"create": ("btrfs_create", "xfs_create"), "write": ("buffered", "balance_dirty_pages", "xfs_buffered"),
+                    "sync": ("log", "transaction", "ordered", "wait", "io_sleep", "xfs_sync", "xfs_force")}
             for key, value in zip(keys[kind], values):
                 add(key, value)
     return {key+"_ms": round(value/1e6, 4) for key, value in totals.items()}
@@ -234,26 +248,26 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.minutes <= 1440:
         parser.error("choose 1 to 1440 minutes")
-    disk = args.disk
-    if disk is None:
-        source = subprocess.check_output(["findmnt", "-no", "SOURCE", "-T",
+    source = subprocess.check_output(["findmnt", "-no", "SOURCE", "-T",
                                           str(Path.home())], text=True)
-        disk = subprocess.check_output(["lsblk", "-ndo", "PKNAME", source.split("[")[0].strip()],
+    primary = subprocess.check_output(["lsblk", "-ndo", "PKNAME", source.split("[")[0].strip()],
                                        text=True).strip()
+    disk = args.disk or primary
     if not re.fullmatch("[A-Za-z0-9_-]+", disk):
         parser.error("supply a whole device name with --disk")
-    unit = f"io-trace@{disk}.service"
+    unit = f"io-trace@{primary}.service"
+    label = "block" if disk == primary else "block_" + disk
     # Journald emits suppression notices under its own invocation. Count all
     # notices for the unit in the requested period, including before restarts.
     notices = journal(args.minutes, "-u", unit, "--grep", "^Suppressed ")
     if args.clock:
         invocation = subprocess.check_output(["systemctl", "show", "-p", "InvocationID",
-                                              "--value", f"io-trace@{disk}.service"], text=True).strip()
+                                              "--value", unit], text=True).strip()
         if not re.fullmatch("[0-9a-f]{32}", invocation):
             sys.exit("No active trace invocation")
         trace = list(journal(args.minutes, "_SYSTEMD_INVOCATION_ID="+invocation,
-                             "--grep", "^(ready|block|sync|offcpu|write|create|gap) "))
-        spans, blocks, gaps, ready = parse_trace(trace)
+                             "--grep", "^(ready|block|"+label+"|sync|offcpu|write|create|gap) "))
+        spans, blocks, gaps, ready = parse_trace(trace, label)
         if not blocks:
             sys.exit("No device coverage")
         events = intervals(trace)
@@ -262,13 +276,13 @@ def main():
         for row in clock_rows((x for x in gateway if int(x["__MONOTONIC_TIMESTAMP"]) >=
                                min(blocks)*1000000), events, blocks):
             print(json.dumps(row))
-        print(json.dumps(dict(gaps=gaps, **coverage(blocks, notices))), file=sys.stderr)
+        print(json.dumps(dict(disk=disk, gaps=gaps, **coverage(blocks, notices))), file=sys.stderr)
         return
-    spans, blocks, gaps, ready = parse_trace(journal(args.minutes, "-u", f"io-trace@{disk}.service"))
+    spans, blocks, gaps, ready = parse_trace(journal(args.minutes, "-u", unit), label)
     rows = commits(journal(args.minutes, "--user", "-u", "prehend-remote-mcp-gateway.service",
                            "--grep", "^store_latency event=caller_complete "))
     results = list(correlate(rows, spans, blocks))
-    print(json.dumps(dict(ready=ready, syncs=len(spans), gaps=gaps,
+    print(json.dumps(dict(disk=disk, ready=ready, syncs=len(spans), gaps=gaps,
                           **coverage(blocks, notices), commits=len(results),
                           matched=sum(bool(r["sync_count"]) for r in results))))
     for item in results:

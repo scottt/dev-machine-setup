@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -29,6 +30,17 @@ partition = command("findmnt", "-no", "SOURCE", "-T", str(home)).split("[")[0]
 disk = command("lsblk", "-ndo", "PKNAME", partition)
 check(re.fullmatch("[A-Za-z0-9_-]+", disk), "Expected one home disk")
 unit = f"io-trace@{disk}.service"
+check(sys.argv[1:] in ([], ["--xfs"]), "Usage: verify-load [--xfs]")
+xfs = bool(sys.argv[1:])
+label = "block"
+if xfs:
+    home = Path(os.environ.get("IO_TRACE_XFS_DIR", home / "git"))
+    check(command("findmnt", "-no", "FSTYPE", "-T", str(home)) == "xfs", "Expected XFS")
+    source = command("findmnt", "-no", "SOURCE", "-T", str(home)).split("[")[0]
+    other = command("lsblk", "-ndo", "PKNAME", source)
+    check(other and other != disk and "XFS_DISK="+other in prop(unit, "Environment").split(),
+          "XFS disk is not monitored")
+    label = "block_"+other
 invocation = prop(unit, "InvocationID")
 check(invocation and prop(unit, "ActiveState") == "active", "Inactive collector")
 check((prop(unit, "LogRateLimitIntervalUSec"), prop(unit, "LogRateLimitBurst"))
@@ -75,22 +87,34 @@ lines = command("journalctl", "-b", "--since", f"@{since}", "-o", "cat",
 counts = collections.Counter()
 off = []
 windows = {}
+primary = {}
+phases = collections.Counter()
 for line in lines:
     kind, *values = line.split()
     check(kind != "gap", "Collector reported gap")
-    if kind == "block":
+    if kind in ("block", label):
         sec, *counters = map(int, values)
         check(len(counters) in (7, 8), "Unknown device window format")
-        check(sec not in windows, "Duplicate device window")
-        windows[sec] = counters
+        dest = primary if kind == "block" else windows
+        check(sec not in dest, "Duplicate device window")
+        dest[sec] = counters
     if kind.startswith("test_") and start <= int(values[0]) < end:
         counts[kind] += 1
+        if kind == "test_sync" and len(values) == 9:
+            phases["xfs_sync"] += int(values[7]) > 0
+            phases["xfs_force"] += int(values[8]) > 0
+        if kind == "test_create" and len(values) == 4:
+            phases["xfs_create"] += int(values[3]) > 0
+        if kind == "test_write" and len(values) == 5:
+            phases["xfs_buffered"] += int(values[4]) > 0
         if kind == "test_offcpu":
             off.append((int(values[0]), int(values[2])))
 required = set(range(start // second, end // second + 1))
-missing = required - windows.keys()
+if not xfs:
+    windows = primary
+missing = required - (windows.keys() & primary.keys())
 samples = [windows[t] for t in required - missing]
-lost = sum(w[6] for w in samples)
+lost = sum(primary[t][6] for t in required - missing)
 empty = sum(w[7] for w in samples) if samples and all(len(w) == 8 for w in samples) else None
 suppression = subprocess.run(["journalctl", "-b", "--since", f"@{since}", "-o", "cat",
                               "-u", unit, "--grep", "^Suppressed "],
@@ -105,12 +129,20 @@ for a, b in pauses:
     if i < len(off) and off[i][0] < b:
         matched += 1
         i += 1
-print(json.dumps(dict(seconds=round((end-start)/second, 2),
+print(json.dumps(dict(disk=other if xfs else disk, phases=phases,
+                      device_writes=sum(w[0] for w in samples), flushes=sum(w[1] for w in samples),
+                      seconds=round((end-start)/second, 2),
                       MiB_per_second=round(4096*second/(end-start), 1),
                       expected=expected, observed=counts, pauses=len(pauses), matched=matched,
                       windows=len(required), missing=len(missing), lost=lost,
                       zero_byte_writes=empty, missing_timestamps=sum(w[5] for w in samples),
                       suppression=suppression.returncode == 0)))
+if xfs:
+    check(phases["xfs_sync"] == expected["test_sync"] and phases["xfs_force"]
+          and phases["xfs_create"] and phases["xfs_buffered"] == expected["test_write"],
+          "Incomplete XFS phases")
+else:
+    check(not any(phases.values()), "Unexpected XFS phases")
 check(all(counts[k] == v for k, v in expected.items()) and matched == len(pauses)
       and not missing and not lost and suppression.returncode == 1
       and sum(windows[t][0] for t in required) > 0, "Incomplete trace coverage")

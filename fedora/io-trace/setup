@@ -4,15 +4,22 @@ cd "$(dirname "$0")"
 unit=io-trace@
 dst=/usr/local/libexec/devsetup-io-trace
 if (( EUID == 0 )); then
-  [[ $# == 2 && $1 == install && $2 =~ ^[a-zA-Z0-9_-]+$ && -r /sys/block/$2/dev ]] || exit 2
+  [[ $# == 3 && $1 == install && $2 =~ ^[a-zA-Z0-9_-]+$ && -r /sys/block/$2/dev ]] || exit 2
   export PATH=/usr/sbin:/usr/bin
   service="$unit$2.service"
+  extra=$3
+  probes=25
+  if [[ -n $extra ]]; then
+    [[ $extra =~ ^[a-zA-Z0-9_-]+$ && $extra != "$2" && -r /sys/block/$extra/dev ]] || exit 2
+    probes=33
+  fi
   unitfile=/etc/systemd/system/io-trace@.service
   install -d -m755 /usr/local/libexec
   staging=$(mktemp -d /usr/local/libexec/.io-trace.XXXXXXXX)
   trap 'rm -rf -- "$staging"' EXIT
   install -o root -g root -m755 .build/io-trace "$staging/new"
   install -o root -g root -m644 io-trace@.service "$staging/unit"
+  sed -i "s/^Environment=XFS_DISK=.*/Environment=XFS_DISK=$extra/" "$staging/unit"
   if [[ -e $dst ]]; then cp -a "$dst" "$staging/old"; fi
   if [[ -e $unitfile ]]; then cp -a "$unitfile" "$staging/oldunit"; fi
   prior=0
@@ -38,7 +45,7 @@ if (( EUID == 0 )); then
   invocation=$(systemctl show -p InvocationID --value "$service")
   ready=0
   for i in {1..15}; do
-    if journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep '^ready probes=25 '; then ready=1; break; fi
+    if journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat | grep "^ready probes=$probes .*secondary=$extra$"; then ready=1; break; fi
     sleep 1
   done
   test "$ready" = 1
@@ -54,18 +61,39 @@ fi
 device=$(lsblk -ndo PKNAME "$(findmnt -no SOURCE -T "$HOME" | cut -d'[' -f1)")
 [[ $device =~ ^[a-zA-Z0-9_-]+$ && -r /sys/block/$device/dev ]] || { echo 'Need a partition on a local disk.' >&2; exit 1; }
 if [[ ! -x .build/io-trace ]] || find main.go go.mod go.sum bpf/io.c build -newer .build/io-trace | grep .; then ./build; fi
-.build/io-trace check
-sudo -- "$PWD/setup" install "$device"
+extra=
+xfs_dir=${IO_TRACE_XFS_DIR:-$HOME/git}
+if [[ -d $xfs_dir && $(findmnt -no FSTYPE -T "$xfs_dir") == xfs ]]; then
+  extra=$(lsblk -ndo PKNAME "$(findmnt -no SOURCE -T "$xfs_dir" | cut -d'[' -f1)")
+  [[ $extra =~ ^[a-zA-Z0-9_-]+$ && $extra != "$device" && -w $xfs_dir ]] || exit 2
+  .build/io-trace check xfs
+else
+  [[ -z ${IO_TRACE_XFS_DIR:-} ]] || { echo "Expected an XFS directory" >&2; exit 2; }
+  .build/io-trace check
+fi
+sudo -- "$PWD/setup" install "$device" "$extra"
 service="io-trace@$device.service"
 invocation=$(systemctl show -p InvocationID --value "$service")
-.build/io-trace smoke
+binary=$PWD/.build/io-trace
+sleep 2
+(cd "$HOME" && "$binary" smoke)
+if [[ -n $extra ]]; then (cd "$xfs_dir" && "$binary" smoke); fi
 sleep 5
 systemctl is-active "$service"
 systemctl is-enabled "$service"
 journalctl "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
-  awk '$1=="test_sync"{s++} $1=="test_create"{c++} $1=="test_write"{p++} $1=="test_offcpu"{o++} $1=="block"{b++; w+=$3} END{
+  awk -v extra="$extra" '
+    extra && $1=="block_"extra {xb++; xw+=$3}
+    $1=="test_sync" && $9>0 {xs++}
+    $1=="test_write" && $6>0 {xp++}
+    $1=="test_create" && $5>0 {xc++}
+    $1=="test_sync"{s++} $1=="test_create"{c++} $1=="test_write"{p++} $1=="test_offcpu"{o++} $1=="block"{b++; w+=$3} END{
     printf "Observed %d syncs, %d disk windows and %d writes.\n",s,b,w
     printf "Test creates=%d writes=%d off-CPU=%d.\n",c,p,o
+    if(extra) {
+      printf "XFS windows=%d writes=%d test syncs=%d creates=%d buffered writes=%d.\n",xb,xw,xs,xc,xp
+      if(!xb || !xw || xs<2 || !xc || xp<2) exit 1
+    }
     if(s<2 || c<1 || p<2 || o<1 || b<1 || w<1) exit 1
   }'
 echo "Installed and collecting."

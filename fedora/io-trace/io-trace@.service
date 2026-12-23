@@ -6,7 +6,8 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
-ExecStart=/usr/local/libexec/devsetup-io-trace run %i
+Environment=XFS_DISK=
+ExecStart=/usr/local/libexec/devsetup-io-trace run %i $XFS_DISK
 DynamicUser=yes
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON
 AmbientCapabilities=CAP_BPF CAP_PERFMON

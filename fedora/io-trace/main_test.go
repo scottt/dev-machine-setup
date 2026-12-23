@@ -13,7 +13,7 @@ func TestProbe(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(s.Programs) != 25 || s.Maps["windows"].ValueSize != 72 || s.Maps["active"].ValueSize != 152 || s.Variables["disk_major"] == nil || s.Variables["disk_minor"] == nil {
+	if len(s.Programs) != 33 || s.Maps["windows"].ValueSize != 72 || s.Maps["active"].ValueSize != 216 || s.Variables["disk_major"] == nil || s.Variables["disk_minor"] == nil {
 		t.Fatal("unexpected ABI")
 	}
 	for _, name := range []string{"active", "sleeping"} {
@@ -22,7 +22,7 @@ func TestProbe(t *testing.T) {
 		}
 	}
 	for _, p := range s.Programs {
-		if p.Type != ebpf.Tracing || p.AttachTo == "" {
+		if (p.Type != ebpf.Tracing && p.Type != ebpf.Kprobe) || p.AttachTo == "" {
 			t.Fatal(p.Name)
 		}
 	}
@@ -36,7 +36,7 @@ func TestWindow(t *testing.T) {
 
 func TestDecode(t *testing.T) {
 	for i, name := range []string{"sync", "create", "write", "test_sync", "test_create", "test_write"} {
-		var v [11]uint64
+		var v [15]uint64
 		v[7] = uint64(i)
 		var b bytes.Buffer
 		binary.Write(&b, binary.LittleEndian, v)

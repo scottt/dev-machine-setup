@@ -9,7 +9,8 @@ char LICENSE[] SEC("license") = "GPL";
 struct span {
     u64 start, end, log_ns, commit_ns, ordered_ns, wait_ns, sleep_ns;
     u64 kind, create_ns, buffered_ns, throttle_ns;
-    u64 enter[8];
+    u64 xfs_sync_ns, xfs_force_ns, xfs_create_ns, xfs_buffered_ns;
+    u64 enter[12];
 };
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
@@ -26,20 +27,25 @@ struct totals {
 };
 struct {
     __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-    __uint(max_entries, 16);
+    __uint(max_entries, 32);
     __type(key, u32);
     __type(value, struct totals);
 } windows SEC(".maps");
 
-static __always_inline struct totals *bucket(u64 now) {
+static __always_inline struct totals *disk_bucket(u64 now, u32 slot) {
     u64 second = now / 1000000000;
-    u32 index = second & 15;
+    u32 index = (second & 15) + slot * 16;
     struct totals *t = bpf_map_lookup_elem(&windows, &index);
     if (t && t->second != second) {
         __builtin_memset(t, 0, sizeof(*t));
         t->second = second;
     }
     return t;
+}
+
+// Thread/ring loss belongs to the collector and is reported once.
+static __always_inline struct totals *bucket(u64 now) {
+    return disk_bucket(now, 0);
 }
 
 struct task_struct {
@@ -74,7 +80,7 @@ static __always_inline int finish(u64 kind) {
     if (!s || s->kind % 3 != kind) return 0;
     u64 now = bpf_ktime_get_ns();
     s->end = now;
-    if (bpf_ringbuf_output(&events, s, 11 * sizeof(u64), 0)) {
+    if (bpf_ringbuf_output(&events, s, 15 * sizeof(u64), 0)) {
         struct totals *t = bucket(now);
         if (t) t->lost++;
     }
@@ -98,14 +104,14 @@ int sync_begin(void *ctx) { return begin(0); }
 SEC("fexit/do_fsync")
 int sync_end(void *ctx) { return finish(0); }
 
-#define PHASE(fn, name, i) \
-SEC("fentry/" #fn) int name##_begin(void *ctx) { \
+#define HOOK(fn, name, i, entry, leave) \
+SEC(entry #fn) int name##_begin(void *ctx) { \
     u64 key = bpf_get_current_pid_tgid(); \
     struct span *s = bpf_map_lookup_elem(&active, &key); \
     if (s) s->enter[i] = bpf_ktime_get_ns(); \
     return 0; \
 } \
-SEC("fexit/" #fn) int name##_end(void *ctx) { \
+SEC(leave #fn) int name##_end(void *ctx) { \
     u64 key = bpf_get_current_pid_tgid(); \
     struct span *s = bpf_map_lookup_elem(&active, &key); \
     if (s && s->enter[i]) { \
@@ -114,6 +120,9 @@ SEC("fexit/" #fn) int name##_end(void *ctx) { \
     } \
     return 0; \
 }
+#define PHASE(fn, name, i) HOOK(fn, name, i, "fentry/", "fexit/")
+// Perf kprobes avoid privileged enumeration of kernel module BTF handles.
+#define XPHASE(fn, name, i) HOOK(fn, name, i, "kprobe/", "kretprobe/")
 PHASE(btrfs_sync_log, log, 0)
 PHASE(btrfs_commit_transaction, commit, 1)
 PHASE(btrfs_wait_ordered_range, ordered, 2)
@@ -123,6 +132,10 @@ PHASE(io_schedule, sleep, 4)
 PHASE(btrfs_create, create, 5)
 PHASE(btrfs_buffered_write, buffered, 6)
 PHASE(balance_dirty_pages, throttle, 7)
+XPHASE(xfs_file_fsync, xfs_sync, 8)
+XPHASE(xfs_log_force_seq, xfs_force, 9)
+XPHASE(xfs_create, xfs_create, 10)
+XPHASE(xfs_file_buffered_write, xfs_buffered, 11)
 
 // Capture sleep and runnable delay even when outside an I/O syscall.
 // Tasks are keyed internally by TID. No identity is copied to userspace.
@@ -181,15 +194,21 @@ struct request {
     u64 start_time_ns, io_start_time_ns;
 } __attribute__((preserve_access_index));
 const volatile u32 disk_major = 0, disk_minor = 0;
+const volatile u32 xfs_major = 0, xfs_minor = 0;
 SEC("tp_btf/block_rq_complete")
 int completed(u64 *ctx) {
     struct request *r = (void *)ctx[0];
     u32 op = r->cmd_flags & 255;
     if (op != 1 && op != 2) return 0; // REQ_OP_WRITE and REQ_OP_FLUSH
     struct gendisk *d = r->q->disk;
-    if (!d || d->major != disk_major || d->first_minor != disk_minor) return 0;
+    if (!d) return 0;
+    u32 slot = 0;
+    if (d->major != disk_major || d->first_minor != disk_minor) {
+        if (!xfs_major || d->major != xfs_major || d->first_minor != xfs_minor) return 0;
+        slot = 1;
+    }
     u64 now = bpf_ktime_get_ns(), start = r->start_time_ns, issue = r->io_start_time_ns;
-    struct totals *t = bucket(now);
+    struct totals *t = disk_bucket(now, slot);
     if (!t) return 0;
     // block_rq_complete(rq, error, nr_bytes) also fires for the logical
     // write closing a flush sequence. It may never have been dispatched,
