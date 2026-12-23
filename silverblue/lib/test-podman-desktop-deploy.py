@@ -38,7 +38,18 @@ command() {
 podman() {
     printf '%s\n' "$*" >> "$XDG_STATE_HOME/podman.log"
     case "$1" in
-        image|tag|run|exec|wait|stop) return 0 ;;
+        container)
+            [[ "$2" == inspect && "${!#}" == test-desktop-gui ]] || return 99
+            printf '%s\n' "${STALE:-}"
+            ;;
+        rm) [[ -n "${STALE:-}" ]] && unset STALE ;;
+        run)
+            [[ -z "${STALE:-}" ]] || return 125
+            mkdir -p "$desktop_temp/cache/pkg"
+            touch "$desktop_temp/cache/pkg/file"
+            chmod 0555 "$desktop_temp/cache/pkg"
+            ;;
+        image|tag|exec|wait|stop) return 0 ;;
         *) return 99 ;;
     esac
 }
@@ -182,6 +193,14 @@ esac
             "exec -d test-desktop-gui /usr/local/bin/test-gui example://callback",
             self.log.read_text().splitlines(),
         )
+
+    def test_relaunch_removes_stopped_disposable_container_by_id(self):
+        self.run_mode("--deploy", CANDIDATE="first")
+        self.run_mode("--launch", STALE="old-id")
+        lines = self.log.read_text().splitlines()
+        self.assertIn("rm --force --filter id=old-id --filter status=stopped --filter status=exited", lines)
+        self.assertIn("wait test-desktop-gui", lines)
+        self.assertEqual(list(self.state.glob("test-desktop.*")), [])
 
     def test_chrome_action_starts_app_once_and_reuses_container(self):
         self.run_mode("--deploy", CANDIDATE="first")

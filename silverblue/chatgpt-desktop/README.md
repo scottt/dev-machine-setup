@@ -25,7 +25,9 @@ We package the app as an OCI image and launch it with rootless Podman.
   inside the RPM; this copy was extracted from it and checked against the repo's
   `repomd.xml.asc` and the RPM's own signature.
 - The installer registers the GNOME launcher and its URI scheme handler.
-  The launcher starts a container from the deployed image.
+  The launcher reuses a running container. If a stopped container from an
+  earlier launch still holds the name, the launcher removes it only if it
+  was marked for automatic removal, then starts the deployed image.
 
 This keeps the host immutable, needs no rebase or layering, and makes the setup
 declarative and repeatable. Building the image (vs. an assemble-only manifest

@@ -222,6 +222,13 @@ desktop_pending() {
 	[[ "$candidate" && "$candidate" != "$desktop_active" && "$candidate" != "$desktop_rejected" ]]
 }
 
+desktop_remove_temp() {
+	# Go module caches can contain read-only directories. Leave files and
+	# symlink targets alone, since only directories need write permission.
+	find "$1" -type d ! -perm -u+w -exec chmod u+w -- {} +
+	rm -rf -- "$1"
+}
+
 desktop_launch() (
 	local directory fd running desktop_temp target="$1"
 	local chrome=(google-chrome-stable --no-default-browser-check)
@@ -249,11 +256,21 @@ desktop_launch() (
 		log "quit the existing $app_name session before starting it under Podman"
 		return 1
 	fi
+	# Stale exec sessions can block --rm even after exit. Force cleanup
+	# only for this disposable ID, filtering again by status at removal.
+	local stale
+	stale="$(podman container inspect --format \
+		'{{if and .HostConfig.AutoRemove (or (eq .State.Status "stopped") (eq .State.Status "exited"))}}{{.Id}}{{end}}' \
+		"${app_id}-gui" 2>/dev/null || true)"
+	if [[ -n "$stale" ]]; then
+		podman rm --force --filter "id=$stale" \
+			--filter status=stopped --filter status=exited >/dev/null
+	fi
 	desktop_podman_options "$directory/workspaces" "${app_id%-desktop}"
 	# Keep app-created temp files (including Chromium tray icons published over
 	# D-Bus) in a host-readable per-instance directory cleaned up on exit.
 	desktop_temp="$(mktemp -d -- "$desktop_runtime_dir/$app_id.XXXXXX")"
-	trap 'if [[ ! "$(desktop_running_id)" ]]; then rm -rf -- "$desktop_temp"; fi' EXIT
+	trap 'if [[ ! "$(desktop_running_id)" ]]; then desktop_remove_temp "$desktop_temp"; fi' EXIT
 	desktop_options+=(--env "TMPDIR=$desktop_temp")
 	if [[ -n "${app_host_browser:-}" ]]; then
 		local browser_opener="$app_dir/../lib/podman-desktop-xdg-open"
