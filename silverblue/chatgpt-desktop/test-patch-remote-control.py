@@ -15,11 +15,12 @@ def substitute(source):
 
 
 class RendererRulesTest(unittest.TestCase):
-    common = (
-        b'let result=readGate("1042620455")||loading,next=result;'
-        + b'function f({remoteControlConnectionsState:$state,slingshotEnabled:n})'
-        b'{return n&&($state?.available??!0)&&$state?.accessRequired!==!0}' * 6
+    discovery = b'let result=readGate("1042620455")||loading,next=result;'
+    helper = (
+        b'function f({remoteControlConnectionsState:$state,slingshotEnabled:n})'
+        b'{return n&&($state?.available??!0)&&$state?.accessRequired!==!0}'
     )
+    common = discovery + helper * 6
     shared = b'(ready||0)&&!read(scope,flags.K0)&&tabs.push("access-other-devices")'
     legacy_tab = b'tN=(0,B.Zj)(eI.K0)'
     legacy_search = b's&&!e(c.P,f)&&o.push(x("access-other-devices",t))'
@@ -40,6 +41,21 @@ class RendererRulesTest(unittest.TestCase):
         patcher["validate_counts"](counts)
         self.assertEqual(len(source), len(patched))
         self.assertEqual(patched.count(b'(ready||0)&&tabs.push("access-other-devices")'), 2)
+
+    def test_shared_helper_and_three_tab_lists(self):
+        tab = b'(s||0)&&!t(o,u.K)&&l.push("access-other-devices")'
+        source = b';'.join((self.discovery, self.helper, tab, tab, tab))
+        patched, counts = substitute(source)
+        patcher["validate_counts"](counts)
+        self.assertEqual(len(source), len(patched))
+        self.assertIn(b'return ($state?.available??!0)&&$state?.accessRequired!==!0', patched)
+        self.assertEqual(patched.count(b'(s||0)&&l.push("access-other-devices")'), 3)
+
+    def test_shared_helper_requires_complete_layout(self):
+        for helpers, tabs in ((1, 2), (1, 4), (0, 3), (2, 3)):
+            source = self.discovery + self.helper * helpers + (self.shared + b';') * tabs
+            with self.subTest(helpers=helpers, tabs=tabs), self.assertRaises(ValueError):
+                patcher["validate_counts"](substitute(source)[1])
 
     def test_legacy_layout(self):
         source = b';'.join((self.common, self.legacy_tab, self.legacy_search, self.legacy_search))

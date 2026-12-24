@@ -15,12 +15,14 @@ import subprocess
 # resources stay valid. Match counts are checked against verified builds.
 # Changes to the upstream UI must be reviewed before a new image is published.
 IDENT = rb"[a-zA-Z_$][a-zA-Z0-9_$]*"
+# Counts in each rule correspond to these complete renderer layouts.
+LAYOUTS = ("legacy", "shared tabs", "shared tabs and helper")
 COMMON_RULES = (
     (
         "start remote discovery",
         rb'(?<![\w$])(' + IDENT + rb')=' + IDENT + rb'\("1042620455"\)\|\|' + IDENT + rb'(?=,)',
         rb"\1=!0",
-        1,
+        (1, 1, 1),
     ),
     (
         "show remote controls when the service is available",
@@ -28,7 +30,7 @@ COMMON_RULES = (
         + rb"),slingshotEnabled:(?P<flag>" + IDENT + rb")\}\)\{return )"
         rb"(?P=flag)&&(?P<checks>\((?P=state)\?\.available\?\?!0\)&&(?P=state)\?\.accessRequired!==!0)(?=\})",
         rb"\1\g<checks>",
-        6,
+        (6, 6, 1),
     ),
 )
 LEGACY_TAB_RULES = (
@@ -36,13 +38,13 @@ LEGACY_TAB_RULES = (
         "show the outbound tab",
         rb"(t[NT])=\(0,[BW]\.Zj\)\(e[IB]\.K0\)",
         rb"\1=!1",
-        1,
+        (1, 0, 0),
     ),
     (
         "show the outbound tab in settings search",
         rb'([si])&&!e\([cd]\.P,(?:f|[mp]\.K0)\)&&([ao])\.push\((\w+)\("access-other-devices",t\)\)',
         rb'\1&&\2.push(\3("access-other-devices",t))',
-        2,
+        (2, 0, 0),
     ),
 )
 SHARED_TAB_RULE = (
@@ -50,24 +52,24 @@ SHARED_TAB_RULE = (
     rb"(\(" + IDENT + rb"\|\|0\))&&!" + IDENT + rb"\(" + IDENT + rb"," + IDENT
     + rb'\.K0?\)(&&' + IDENT + rb'\.push\("access-other-devices"\))',
     rb"\1\2",
-    2,
+    (0, 2, 3),
 )
 ALL_RULES = COMMON_RULES + LEGACY_TAB_RULES + (SHARED_TAB_RULE,)
 
 
 def validate_counts(counts):
     errors = []
-    # The shared list replaced both legacy call sites. Reject mixed layouts.
-    tab_rules = (SHARED_TAB_RULE,) if counts[SHARED_TAB_RULE[0]] else LEGACY_TAB_RULES
-    active = COMMON_RULES + tab_rules
-    for rule in ALL_RULES:
-        label, _, _, expected = rule
-        if rule not in active:
-            expected = 0
-        if counts[label] != expected:
-            errors.append(f"{label}: expected {expected} matches, found {counts[label]}")
-    if errors:
-        raise ValueError("; ".join(errors))
+    for index, layout in enumerate(LAYOUTS):
+        mismatches = [
+            f"{label}: expected {expected[index]} matches, found {counts[label]}"
+            for label, _, _, expected in ALL_RULES
+            if counts[label] != expected[index]
+        ]
+        if not mismatches:
+            return
+        errors.append((len(mismatches), layout, mismatches))
+    _, layout, mismatches = min(errors, key=lambda error: error[0])
+    raise ValueError(f"closest layout ({layout}): " + "; ".join(mismatches))
 
 
 def resolve_renderer_archive(archive):
