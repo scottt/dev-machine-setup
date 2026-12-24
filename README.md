@@ -32,6 +32,21 @@ if any job fails. It prints the journal command for each failed service.
 To sync a newly prepared release, run it on the build host first, then on
 each client.
 
+## Deploy staged agent CLIs
+
+On the build host, preview local candidates with
+`scripts/deploy-ai-harnesses --dry-run`, then run `scripts/deploy-ai-harnesses`
+to activate all available candidates for new launches through `~/.local/bin`.
+To deploy a subset, name the CLIs, for example
+`scripts/deploy-ai-harnesses claude codex` or `scripts/deploy-ai-harnesses agy`.
+
+The script checks the selected candidate receipts, staged executables and
+launcher ownership before activation. It skips missing receipts only when
+no names are given and fails if none are available. Each CLI switches
+independently. Running sessions and headless services keep their releases.
+See [headless harnesses](silverblue/headless-harness/README.md) for client
+sync, service cutover and rollback.
+
 ## Public examples and test records
 
 Use machine roles such as *build host*, *agent host*, and *desktop* in

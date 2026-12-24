@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export HOME="$tmp/home" XDG_DATA_HOME="$tmp/data dir"
+root="$XDG_DATA_HOME/headless-harness"
+id=$(printf '%064d' 1)
+
+expect_failure() {
+    if ./deploy-ai-harnesses "$@"; then
+        echo "Unexpected success: $*" >&2
+        exit 1
+    fi
+}
+
+expect_failure
+for app in claude codex agy; do
+    dir="$root/$app"
+    mkdir -p "$dir/releases/$id/bin"
+    # The fixture reads its own first argument.
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\necho "%s $1"\n' "$app" > "$dir/releases/$id/bin/$app"
+    chmod +x "$dir/releases/$id/bin/$app"
+    printf '{"imageId":"%s"}\n' "$id" > "$dir/candidate.json"
+done
+./deploy-ai-harnesses --dry-run > "$tmp/preview"
+for app in claude codex agy; do
+    grep -Fx "harness-release activate $app $id" "$tmp/preview"
+done
+[[ ! -e $HOME/.local/bin && ! -L $root/claude/current ]]
+
+expect_failure claude unknown
+echo '{"imageId":"bad"}' > "$root/agy/candidate.json"
+expect_failure
+mv "$root/agy/candidate.json" "$tmp/bad"
+expect_failure claude agy
+chmod -x "$root/codex/releases/$id/bin/codex"
+expect_failure
+chmod +x "$root/codex/releases/$id/bin/codex"
+mkdir -p "$HOME/.local/bin"
+echo original > "$HOME/.local/bin/codex"
+expect_failure
+[[ ! -L $root/claude/current && $(cat "$HOME/.local/bin/codex") == original ]]
+mv "$HOME/.local/bin/codex" "$tmp/original"
+
+./deploy-ai-harnesses codex
+[[ ! -L $root/claude/current ]]
+./deploy-ai-harnesses > "$tmp/result"
+grep -F 'codex: already active' "$tmp/result"
+printf '{"imageId":"%s"}\n' "$id" > "$root/agy/candidate.json"
+./deploy-ai-harnesses agy
+for app in claude codex agy; do
+    [[ $(readlink "$root/$app/current") == "releases/$id" ]]
+    [[ $("$HOME/.local/bin/$app" --version) == "$app --version" ]]
+done

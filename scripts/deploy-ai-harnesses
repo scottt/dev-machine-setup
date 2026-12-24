@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Promote locally prepared candidates for new CLI launches.
+set -euo pipefail
+
+usage="Usage: $0 [--dry-run] [claude|codex|agy ...]"
+dry_run=false
+case ${1-} in
+    --help|-h) echo "$usage"; exit 0 ;;
+    --dry-run) dry_run=true; shift ;;
+esac
+
+release="$(dirname -- "$0")/../silverblue/headless-harness/harness-release"
+root="${XDG_DATA_HOME:-$HOME/.local/share}/headless-harness"
+apps=("$@")
+if (( $# == 0 )); then
+    apps=(claude codex agy)
+fi
+
+# Resolve each receipt once and check the whole selection before switching any CLI.
+declare -A ids=()
+for app in "${apps[@]}"; do
+    case $app in
+        claude|codex|agy) ;;
+        *) echo "$usage" >&2; exit 2 ;;
+    esac
+    dir="$root/$app"
+    receipt="$dir/candidate.json"
+    if (( $# == 0 )) && [[ ! -e $receipt ]]; then
+        echo "$app: no candidate, skipping"
+        continue
+    fi
+    if ! id=$(jq -er '.imageId | strings' "$receipt") || [[ ! $id =~ ^[a-f0-9]{64}$ ]]; then
+        echo "Missing or invalid image ID in $receipt" >&2
+        exit 1
+    fi
+    exe="$dir/releases/$id/bin/$app"
+    if [[ ! -f $exe || ! -x $exe ]]; then
+        echo "Missing staged executable: $exe" >&2
+        exit 1
+    fi
+    bin="$HOME/.local/bin/$app"
+    if [[ -e $bin || -L $bin ]] && [[ $(readlink "$bin") != "$dir/launch" ]]; then
+        echo "Existing launcher at $bin" >&2
+        exit 1
+    fi
+    ids[$app]=$id
+done
+
+if (( ${#ids[@]} == 0 )); then
+    echo "No candidates found under $root" >&2
+    exit 1
+fi
+for app in "${apps[@]}"; do
+    [[ -v ids[$app] ]] || continue
+    id=${ids[$app]}
+    unset 'ids[$app]'
+    dir="$root/$app"
+    if [[ $(readlink "$dir/current") == "releases/$id" && -x $dir/launch &&
+          $(readlink "$HOME/.local/bin/$app") == "$dir/launch" ]]; then
+        echo "$app: already active ($id)"
+    elif $dry_run; then
+        echo "harness-release activate $app $id"
+    else
+        "$release" activate "$app" "$id"
+    fi
+done
