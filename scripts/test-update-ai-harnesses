@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export tmp
+export PATH="$tmp:$PATH"
+cat > "$tmp/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+    "--user list-units "*)
+        [[ $* == *--state=active* ]] || exit 2
+        cat "$tmp/timers" ;;
+    "--user start "*)
+        echo "$3" >> "$tmp/started"
+        [[ $3 != "${fail:-}" ]] ;;
+    *) exit 2 ;;
+esac
+MOCK
+chmod +x "$tmp/systemctl"
+
+echo 'unrelated.timer loaded active waiting' > "$tmp/timers"
+./update-ai-harnesses | grep 'No active'
+for name in {claude,chatgpt,antigravity}-desktop-update codex-cli-runtime \
+    {headless-harness-update,harness-cli-sync}@{agy,claude,codex}; do
+    echo "$name.timer loaded active waiting" >> "$tmp/timers"
+    echo "$name.service" >> "$tmp/expected"
+done
+./update-ai-harnesses --dry-run > "$tmp/preview"
+[[ ! -e $tmp/started ]]
+sort -o "$tmp/expected" "$tmp/expected"
+sed 's/^systemctl --user start //' "$tmp/preview" | sort | diff -u "$tmp/expected" -
+
+fail=headless-harness-update@claude.service
+if fail=$fail ./update-ai-harnesses > /dev/null 2>"$tmp/error"; then
+    exit 1
+fi
+grep -F "journalctl --user -u $fail" "$tmp/error"
+sort "$tmp/started" | diff -u "$tmp/expected" -
+
+echo 'harness-cli-sync@agy.timer loaded active waiting' > "$tmp/timers"
+: > "$tmp/started"
+./update-ai-harnesses
+[[ $(cat "$tmp/started") == harness-cli-sync@agy.service ]]

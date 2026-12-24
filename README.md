@@ -19,6 +19,19 @@ sudo ./setup-all
 [Install the shared Go toolchains](silverblue/go-toolchains/README.md) for
 host and ChatGPT Desktop terminals. Projects can keep calling `go` and `gofmt`.
 
+## Run AI harness updates now
+
+Run `scripts/update-ai-harnesses --dry-run` to preview the commands, then
+`scripts/update-ai-harnesses` to run them as the current user on this machine.
+The script starts the services for active Claude, ChatGPT and Antigravity
+desktop timers, the Codex CLI runtime, and Claude, Codex and agy headless
+preparation or CLI sync timers. It leaves timer schedules unchanged.
+
+The script waits for each service, continues after failures and exits nonzero
+if any job fails. It prints the journal command for each failed service.
+To sync a newly prepared release, run it on the build host first, then on
+each client.
+
 ## Public examples and test records
 
 Use machine roles such as *build host*, *agent host*, and *desktop* in

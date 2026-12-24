@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Run the same oneshot services as the active user timers.
+set -euo pipefail
+
+usage="Usage: $0 [--dry-run]"
+if (( $# > 1 )); then
+    echo "$usage" >&2
+    exit 2
+fi
+case ${1-} in
+    --help|-h) echo "$usage"; exit 0 ;;
+    --dry-run|'') ;;
+    *) echo "$usage" >&2; exit 2 ;;
+esac
+
+timers=(
+    headless-harness-update@{claude,codex,agy}.timer
+    harness-cli-sync@{claude,codex,agy}.timer
+    codex-cli-runtime.timer
+    {antigravity,chatgpt,claude}-desktop-update.timer
+)
+active=$(systemctl --user list-units --type=timer --state=active --plain --no-legend --no-pager)
+declare -A running=()
+while read -r unit _; do
+    if [[ -n $unit ]]; then
+        running[$unit]=1
+    fi
+done <<< "$active"
+
+count=0
+status=0
+for timer in "${timers[@]}"; do
+    [[ -v running[$timer] ]] || continue
+    ((++count))
+    service=${timer%.timer}.service
+    echo "systemctl --user start $service"
+    [[ ${1-} == --dry-run ]] && continue
+    if ! systemctl --user start "$service"; then
+        echo "Update failed. See journalctl --user -u $service" >&2
+        status=1
+    fi
+done
+if (( count == 0 )); then
+    echo "No active AI harness update timers found."
+fi
+exit "$status"
