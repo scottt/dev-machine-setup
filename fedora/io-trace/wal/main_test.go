@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestExactGatewayUnitScope(t *testing.T) {
@@ -64,5 +66,44 @@ func TestBoundedSpanBuffer(t *testing.T) {
 	b.add(data[:len(data)-1], 5, 10)
 	if len(b.events) != maxEvents || b.dropped != 1 || b.invalid != 1 {
 		t.Fatal("buffer lost a coverage count")
+	}
+}
+
+func TestPidfdInterrupted(t *testing.T) {
+	for _, tc := range []struct {
+		n    int
+		err  error
+		want string
+	}{
+		{0, nil, ""},
+		{1, nil, "process_event"},
+		{-1, unix.EBADF, "pidfd_error"},
+		{-1, unix.EINTR, "pidfd_interrupted"},
+	} {
+		calls := 0
+		got := pidfdStatus(4, func(fds []unix.PollFd, timeout int) (int, error) {
+			calls++
+			if calls == 1 {
+				return -1, unix.EINTR
+			}
+			return tc.n, tc.err
+		})
+		if got != tc.want || calls > 4 {
+			t.Fatalf("got %q after %d calls, want %q", got, calls, tc.want)
+		}
+	}
+}
+
+func TestGatewayRate(t *testing.T) {
+	var b eventBuffer
+	data, err := binary.Append(nil, binary.LittleEndian, rawEvent{Start: 5, End: 6, Kind: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 120 * 120 {
+		b.add(data, 5, 10)
+	}
+	if len(b.events) != 14400 || b.dropped != 0 {
+		t.Fatal("lost spans at observed rate")
 	}
 }

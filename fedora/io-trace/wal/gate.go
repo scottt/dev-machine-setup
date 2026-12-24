@@ -141,27 +141,6 @@ func openTarget(pid int, role, id string) (*target, error) {
 func (t *target) proc(name string) string { return filepath.Join("/proc", strconv.Itoa(t.pid), name) }
 func (t *target) exeFDPath() string       { return fmt.Sprintf("/proc/self/fd/%d", t.exe.Fd()) }
 
-func (t *target) stillValid() bool {
-	poll := []unix.PollFd{{Fd: int32(t.pidfd), Events: unix.POLLIN}}
-	n, err := unix.Poll(poll, 0)
-	if err != nil || n != 0 {
-		return false
-	}
-	info, err := os.Stat(t.proc("exe"))
-	if err != nil || !os.SameFile(info, t.info) {
-		return false
-	}
-	if t.role == "gateway" {
-		body, err := readBounded(t.proc("cgroup"))
-		if err != nil || !gatewayScope(body) {
-			return false
-		}
-		comm, err := readBounded(t.proc(fmt.Sprintf("task/%d/comm", t.tid)))
-		return err == nil && string(comm) == "gateway-store\n"
-	}
-	return true
-}
-
 func (t *target) close() {
 	if t.exe != nil {
 		t.exe.Close()
@@ -192,4 +171,53 @@ func buildID(file *os.File) (string, error) {
 		return "", errors.New("invalid build ID note")
 	}
 	return hex.EncodeToString(data[16:]), nil
+}
+func pidfdStatus(fd int, poll func([]unix.PollFd, int) (int, error)) string {
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for attempt := 0; attempt < 4; attempt++ {
+		n, err := poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return "pidfd_error"
+		}
+		if n != 0 {
+			return "process_event"
+		}
+		return ""
+	}
+	return "pidfd_interrupted"
+}
+
+func (t *target) stillValid() bool { return t.invalidReason() == "" }
+
+func (t *target) invalidReason() string {
+	if reason := pidfdStatus(t.pidfd, unix.Poll); reason != "" {
+		return reason
+	}
+	info, err := os.Stat(t.proc("exe"))
+	if err != nil {
+		return "image_unavailable"
+	}
+	if !os.SameFile(info, t.info) {
+		return "image_changed"
+	}
+	if t.role == "gateway" {
+		body, err := readBounded(t.proc("cgroup"))
+		if err != nil {
+			return "scope_unavailable"
+		}
+		if !gatewayScope(body) {
+			return "scope_changed"
+		}
+		comm, err := readBounded(t.proc(fmt.Sprintf("task/%d/comm", t.tid)))
+		if err != nil {
+			return "thread_unavailable"
+		}
+		if string(comm) != "gateway-store\n" {
+			return "thread_changed"
+		}
+	}
+	return ""
 }

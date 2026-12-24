@@ -23,7 +23,7 @@ import (
 //go:embed probe.o
 var probe []byte
 
-const maxEvents = 4096
+const maxEvents = 65536
 
 type gateState struct{ Thread, Deadline uint64 }
 type counterState struct{ MapLoss, RingLoss, UnmatchedReturns, ReaderEndsWithoutStart, FailedBegin, Replaced, Readers, CloseOrphan, Pending uint64 }
@@ -123,6 +123,7 @@ func parseEvent(raw rawEvent, start, deadline uint64) (event, bool) {
 type report struct {
 	Role                   string  `json:"role"`
 	Stop                   string  `json:"stop"`
+	Reason                 string  `json:"reason,omitempty"`
 	StartNS                uint64  `json:"start_ns"`
 	EndNS                  uint64  `json:"end_ns"`
 	Events                 []event `json:"events"`
@@ -210,6 +211,7 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 	fmt.Fprintln(os.Stderr, "wal-timing: capture enabled")
 	buffer := eventBuffer{events: make([]event, 0, maxEvents)}
 	stop := "duration"
+	reason := ""
 	var record ringbuf.Record
 	for next := time.Now(); ; {
 		now, err := clockNS()
@@ -224,7 +226,7 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 			break
 		}
 		if !time.Now().Before(next) {
-			if !t.stillValid() {
+			if reason = t.invalidReason(); reason != "" {
 				stop = "target_changed"
 				break
 			}
@@ -269,7 +271,7 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 		return report{}, errors.New("cannot read coverage counters")
 	}
 	return report{
-		Role: t.role, Stop: stop, StartNS: base, EndNS: end, Events: buffer.events,
+		Role: t.role, Stop: stop, Reason: reason, StartNS: base, EndNS: end, Events: buffer.events,
 		MapLoss: counts.MapLoss, RingLoss: counts.RingLoss, UnmatchedReturns: counts.UnmatchedReturns, ReaderEndsWithoutStart: counts.ReaderEndsWithoutStart,
 		FailedBegin: counts.FailedBegin, Replaced: counts.Replaced, ActiveReaders: counts.Readers,
 		ClosedReaders: counts.CloseOrphan, PendingBegin: counts.Pending&1 != 0, PendingCheckpoint: counts.Pending&2 != 0,

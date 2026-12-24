@@ -88,7 +88,7 @@ Attach all sites before enabling recording. A monotonic kernel deadline
 stops collection even if the reader pauses. The observer detaches before
 writing the report, on timeout, signal or target identity change. An
 outer timeout bounds setup and output. Nothing is pinned or installed as a service.
-A report contains at most 4,096 spans and reports any additional output
+A report contains at most 65,536 spans and reports any additional output
 drops. Map capacity, ring-buffer losses, incomplete endpoints and active
 readers at cutoff are reported separately. SQLite may call the reader end
 routine with no active read lock. `reader_ends_without_start` includes
@@ -104,3 +104,9 @@ inside a matched hook interval. Uprobe timestamps alone do not establish
 what a reader prevented from being backfilled. Join to the independent
 sidecar and scheduler series by the relevant clock, and treat capture
 gaps and other unobserved connections as unknown.
+
+If the observer stops with `target_changed`, inspect `reason` for the
+failed identity check. A failed check does not prove a restart. Only
+an interrupted zero-time pidfd poll is retried, at most three times.
+All other errors and mismatches stop collection. Retain partial output
+separately. Check output loss even when ring and map loss are zero.
