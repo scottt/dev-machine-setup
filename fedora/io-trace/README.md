@@ -215,3 +215,8 @@ XFS recorded one actual creation, all buffered writes and syncs, and nine
 log forces. The Btrfs run recorded no XFS phases. Five additional Btrfs
 SQLite controls each matched three syncs. These are coverage tests under
 background activity. Their throughputs are unsuitable for ranking disks.
+
+## SQLite WAL timing
+
+The optional [WAL observer](wal/README.md) has its own disposable VM test.
+The permanent storage service does not load SQLite probes.

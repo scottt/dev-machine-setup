@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+go_image='docker.io/library/golang@sha256:46fdd02b6cbcd624a4087ea298e4c8505e5d400c4ee5181e4dd06e2297d647ae'
+vm_image=${VM_IMAGE:-localhost/line-stack-vm:local}
+
+if [[ $# != 2 || $(uname -m) != x86_64 || $(uname -s) != Linux ]]; then
+  printf 'usage on x86-64 Linux: %s STATIC-OBSERVER STATIC-FIXTURE\n' "$0" >&2
+  exit 2
+fi
+observer=$(realpath -- "$1")
+fixture=$(realpath -- "$2")
+for tool in podman readelf cpio gzip jq timeout; do
+  command -v "$tool" >/dev/null || { printf 'missing tool %s\n' "$tool" >&2; exit 2; }
+done
+for bin in "$observer" "$fixture"; do
+  [[ -f $bin && -x $bin ]] || { printf 'missing guest executable\n' >&2; exit 2; }
+  readelf -h "$bin" | grep -E 'Machine:.*X86-64' >/dev/null
+  if readelf -l "$bin" | grep -E 'INTERP' >/dev/null; then
+    printf 'guest executable requires a dynamic loader\n' >&2
+    exit 2
+  fi
+done
+build_id=$(readelf -n "$fixture" | awk '/Build ID:/ { print $3 }')
+[[ $build_id =~ ^[0-9a-f]{40}$ ]] || { printf 'fixture lacks the required GNU build ID\n' >&2; exit 2; }
+
+kernel="/usr/lib/modules/$(uname -r)/vmlinuz"
+[[ -r $kernel && -f $kernel ]] || { printf 'matching local kernel unavailable\n' >&2; exit 2; }
+for image in "$go_image" "$vm_image"; do
+  podman image exists "$image" || { printf 'required local image unavailable: %s\n' "$image" >&2; exit 2; }
+done
+
+stage=$(mktemp -d)
+cleanup() {
+  status=$?
+  if [[ $status != 0 || ${WAL_VM_KEEP:-0} == 1 ]]; then
+    printf 'private VM evidence: %s\n' "$stage" >&2
+  else
+    rm -rf -- "$stage"
+  fi
+}
+trap cleanup EXIT
+mkdir -- "$stage/src" "$stage/root" "$stage/boot"
+install -m 0600 -- "$here/init.go" "$stage/src/init.go"
+podman run --rm --network none --pull never \
+  -v "$stage/src:/src:ro,Z" -v "$stage/root:/out:rw,Z" -w /src "$go_image" \
+  env GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOWORK=off \
+  go build -trimpath -o /out/init init.go
+install -m 0755 -- "$observer" "$stage/root/wal-timing"
+install -m 0755 -- "$fixture" "$stage/root/wal-timing-fixture"
+printf '%s\n' "$build_id" >"$stage/root/build-id"
+(cd -- "$stage/root" && find . -print0 | cpio --null --quiet -o -H newc) | gzip -1 >"$stage/boot/initrd"
+install -m 0600 -- "$kernel" "$stage/boot/kernel"
+
+accel=(-accel tcg,thread=multi -cpu max)
+device=()
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+  accel=(-enable-kvm -cpu host)
+  device=(--device=/dev/kvm)
+fi
+if ! timeout --kill-after=5s 110s podman run --rm --network none --pull never \
+  "${device[@]}" -v "$stage/boot:/lab:ro,Z" --entrypoint /usr/bin/qemu-system-x86_64 "$vm_image" \
+  "${accel[@]}" -smp 2 -m 1G -kernel /lab/kernel -initrd /lab/initrd \
+  -nic none -display none -monitor none -serial stdio -no-reboot \
+  -append 'console=ttyS0 quiet rdinit=/init panic=-1' >"$stage/serial.log" 2>&1; then
+  tail -30 "$stage/serial.log" >&2
+  exit 2
+fi
+tr -d '\r' <"$stage/serial.log" >"$stage/serial.txt"
+if ! grep -Fxq 'WAL_VM_COMPLETE' "$stage/serial.txt"; then
+  tail -30 "$stage/serial.txt" >&2
+  exit 2
+fi
+awk '
+  /^WAL_VM_REPORT_JSON_BEGIN$/ { begin++; report=1; next }
+  /^WAL_VM_REPORT_JSON_END$/ { end++; report=0; next }
+  report
+  END { if (begin != 1 || end != 1 || report) exit 1 }
+' "$stage/serial.txt" >"$stage/report.json"
+if ! jq -e -s -f "$here/verify-report.jq" "$stage/report.json" >/dev/null; then
+  printf 'guest report failed WAL acceptance checks\n' >&2
+  exit 2
+fi
+cat -- "$stage/report.json"
