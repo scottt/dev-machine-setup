@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# One opt-in user service, one synthetic database, no gateway interaction.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+[[ $# == 0 && $EUID != 0 ]]
+fixture=$PWD/.build/wal-timing-fixture
+digest=$(sha256sum "$fixture" | cut -d' ' -f1)
+unit=devsetup-lab-check-$$
+profile=dev:check-$$:sqlite3WalCheckpoint
+dir=$(mktemp -d)
+cleanup() {
+  if [[ ${started:-} == yes ]]; then
+    systemctl --user stop "$unit.service" 2>/dev/null || :
+  fi
+  rm -rf -- "$dir"
+}
+trap cleanup EXIT
+systemd-run --user --collect --slice=app.slice --unit="$unit" "$fixture" "$dir"
+started=yes
+for _ in {1..50}; do
+  [[ -f $dir/ready ]] && break
+  sleep .1
+done
+[[ -f $dir/ready ]]
+id=$(trace-agent capture "$profile" | jq -er .job.id)
+printf 'Receipt %s\n' "$id"
+# Allow the observer to attach. The test fails if it misses an entry.
+sleep 2
+touch "$dir/go"
+for _ in {1..25}; do
+  state=$(trace-agent status "$profile" "$id" | jq -er .job.state)
+  [[ $state == running ]] || break
+  sleep 1
+done
+trace-agent report "$profile" "$id" |
+  jq -e --arg id "$id" --arg digest "$digest" '
+    .job.id==$id and .job.state=="partial" and
+    (.report | .role=="development" and .stop=="target_changed" and
+     .image_sha256==$digest and (.events|length)==3 and
+     all(.events[]; .kind=="entry" and .start_ns==.end_ns) and
+     .map_loss==0 and .ring_loss==0 and .output_dropped==0 and .invalid_records==0)'

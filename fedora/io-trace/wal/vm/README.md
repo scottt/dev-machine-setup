@@ -26,7 +26,9 @@ single captured JSON report. Acceptance requires a reader held for at
 least 300 ms spanning the automatic passive checkpoint. It also requires
 the fixture's explicit passive call, reported as `unattributed`, after
 that reader releases and before the close checkpoint. All three
-checkpoints must succeed in that order. The report must have no map or
+checkpoints must succeed in that order. The development entry probe must
+record exactly three calls. The fixture and observer run with a non-root
+UID. Only the observer has CAP_BPF and CAP_PERFMON. The report must have no map or
 ring loss, output drops, invalid records, unmatched returns or
 incomplete spans. `reader_ends_without_start` is diagnostic because
 SQLite may end a reader before beginning its next one.

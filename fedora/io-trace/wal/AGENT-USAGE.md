@@ -45,6 +45,11 @@ A changed image ends a running capture. Start a new job after cooldown.
 
 ## Development targets
 
+Run `fedora/io-trace/wal/verify-development` after building the fixture.
+This consumes a capture slot. Expect exactly three checkpoint function
+entries. The synthetic service exits early, so the receipt must be
+partial. A missing event fails the check.
+
 Launch a single-process development program as an ordinary user service.
 For example, substitute a real unstripped ELF and main-thread symbol.
 
