@@ -52,6 +52,9 @@ uses a shared test thread name, so avoid running two copies simultaneously.
 
 ## For agents
 
+[Unattended tracing design](agent-access.md) describes the proposed
+privilege boundary. Its commands are not installed yet.
+
 Run `./correlate` here after several minutes. Use `--minutes 60` for a
 longer same-boot interval. Check for a ready line, advancing block samples,
 observed syncs and loss counters. For a quiet gateway, `.build/io-trace smoke`
