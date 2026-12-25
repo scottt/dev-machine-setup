@@ -1,0 +1,38 @@
+[Unit]
+Description=Single gateway WAL observation
+PartOf=devsetup-wal.socket
+
+[Service]
+Type=exec
+User=@UID@
+Group=@GID@
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/local/libexec/devsetup-trace/current/trace-agent observe @UID@
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON
+AmbientCapabilities=CAP_BPF CAP_PERFMON
+NoNewPrivileges=yes
+RuntimeMaxSec=135s
+TimeoutStopSec=3s
+KillMode=control-group
+Restart=no
+LimitMEMLOCK=32M
+LimitCORE=0
+MemoryMax=384M
+CPUQuota=100%
+TasksMax=48
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+Environment=GOMAXPROCS=2

@@ -1,0 +1,12 @@
+[Unit]
+Description=Private fixed WAL observation trigger
+PartOf=devsetup-trace.socket
+
+[Socket]
+ListenStream=/run/devsetup-wal.sock
+SocketUser=devsetup-trace
+SocketMode=0600
+RemoveOnStop=yes
+Accept=yes
+MaxConnections=1
+Backlog=1

@@ -63,6 +63,9 @@ The observer can report `target_changed` at normal fixture exit.
 
 ## Gateway capture
 
+For unattended tracing use the [agent service](AGENT-USAGE.md).
+The following describes the standalone observer.
+
 Use a separately provisioned privileged entry point for a live capture.
 Install the reviewed observer at a root-owned absolute path with root-owned,
 non-writable ancestors. The entry point should accept no caller arguments
@@ -74,8 +77,8 @@ the fixture and lab build executables in the disposable test workflow.
 
 The trusted launcher supplies the host process ID and exact expected build ID. The observer verifies the PID with a pidfd, checks
 the executable inode through procfs, requires the gateway service cgroup
-and selects exactly one `gateway-store` thread. The perf events are
-restricted to that thread and the BPF program also checks the host PID/TID
+and selects exactly one `gateway-store` thread. The multi-uprobe links are
+restricted to that process and the BPF program checks the host PID/TID
 pair. The fixture role is restricted to the adjacent fixture executable.
 The observer has no unrestricted PID, binary, symbol or file offset mode.
 

@@ -52,8 +52,8 @@ uses a shared test thread name, so avoid running two copies simultaneously.
 
 ## For agents
 
-[Unattended tracing design](agent-access.md) describes the proposed
-privilege boundary. Its commands are not installed yet.
+[Unattended WAL and development tracing](wal/AGENT-USAGE.md) covers the optional installed
+profiles. See the [design](agent-access.md) for the privilege boundary.
 
 Run `./correlate` here after several minutes. Use `--minutes 60` for a
 longer same-boot interval. Check for a ready line, advancing block samples,

@@ -11,9 +11,9 @@ def spans_in_capture:
   | ($start | type == "number") and ($end | type == "number") and $start < $end
   and (.events | type == "array" and length > 0)
   and all(.events[];
-    (.kind == "reader" or .kind == "checkpoint")
+    (.kind == "reader" or .kind == "checkpoint" or .kind=="entry")
     and (.start_ns | type == "number") and (.end_ns | type == "number")
-    and $start <= .start_ns and .start_ns < .end_ns and .end_ns <= $end);
+    and $start <= .start_ns and (if .kind=="entry" then .start_ns == .end_ns else .start_ns < .end_ns end) and .end_ns <= $end);
 
 def expected_spans:
   ([.events[] | select(.kind == "checkpoint")] | sort_by(.start_ns)) as $checkpoints
@@ -28,4 +28,5 @@ def expected_spans:
 
 length == 1 and (.[0] |
   .role == "fixture" and (.stop == "target_changed" or .stop == "duration")
+  and ([.events[] | select(.kind=="entry")] | length)==3
   and zero_counters and spans_in_capture and expected_spans)

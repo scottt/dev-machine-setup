@@ -200,3 +200,15 @@ SEC("uretprobe") int close_end(void *ctx) {
     }
     return 0;
 }
+
+// Development probes only emit main-thread function entry timestamps.
+SEC("uprobe") int entry_only(void *ctx) {
+    u64 now = bpf_ktime_get_ns();
+    if (!selected(now))
+        return 0;
+    u32 zero = 0;
+    struct counters *c = bpf_map_lookup_elem(&counts, &zero);
+    if (c)
+        emit(c, now, now, 3, 0, 0, 0);
+    return 0;
+}

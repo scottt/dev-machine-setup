@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"debug/elf"
 	"encoding/hex"
 	"errors"
@@ -24,6 +25,8 @@ type target struct {
 	exe             *os.File
 	info            os.FileInfo
 	role            string
+	policy          *profile
+	digest          string
 }
 
 func readBounded(path string) ([]byte, error) {
@@ -82,15 +85,15 @@ func gatewayThread(base string) (int, error) {
 	return found, nil
 }
 
-func openTarget(pid int, role, id string) (*target, error) {
-	if runtime.GOARCH != "amd64" || pid < 2 || pid > 1<<22 || !buildIDPattern.MatchString(id) {
+func openTarget(pid int, role, id string, policy *profile) (*target, error) {
+	if runtime.GOARCH != "amd64" || pid < 2 || pid > 1<<22 || !(policy != nil && id == "") && !buildIDPattern.MatchString(id) {
 		return nil, errors.New("unsupported architecture, process or build ID")
 	}
 	fd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
 		return nil, errors.New("cannot pin process identity")
 	}
-	t := &target{pid: pid, tid: pid, pidfd: fd, role: role}
+	t := &target{pid: pid, tid: pid, pidfd: fd, role: role, policy: policy}
 	var keep bool
 	defer func() {
 		if !keep {
@@ -115,6 +118,10 @@ func openTarget(pid int, role, id string) (*target, error) {
 		if err != nil {
 			return nil, errors.New("cannot select one gateway store thread")
 		}
+	case "development":
+		if policy == nil || !devRE.MatchString(policy.selector) {
+			return nil, errors.New("lab policy required")
+		}
 	case "fixture":
 		self, err := os.Executable()
 		if err != nil {
@@ -127,9 +134,31 @@ func openTarget(pid int, role, id string) (*target, error) {
 	default:
 		return nil, errors.New("unsupported observer role")
 	}
-	actual, err := buildID(t.exe)
-	if err != nil || actual != id {
-		return nil, errors.New("ELF build ID mismatch")
+	if policy != nil {
+		var stat unix.Stat_t
+		if err = unix.Fstat(int(t.exe.Fd()), &stat); err != nil || int(stat.Uid) != policy.uid || stat.Mode&06022 != 0 || stat.Size > 512<<20 || !policy.matches(t) {
+			return nil, errors.New("identity")
+		}
+		sum := sha256.New()
+		if n, err := io.Copy(sum, io.LimitReader(t.exe, 512<<20+1)); err != nil || n > 512<<20 || policy.digest != "" && hex.EncodeToString(sum.Sum(nil)) != policy.digest {
+			return nil, errors.New("digest")
+		}
+		t.digest = hex.EncodeToString(sum.Sum(nil))
+		if _, err = t.exe.Seek(0, 0); err != nil {
+			return nil, err
+		}
+	}
+	if role == "development" {
+		f, err := elf.NewFile(t.exe)
+		if err != nil || f.Machine != elf.EM_X86_64 || f.Class != elf.ELFCLASS64 || (f.Type != elf.ET_DYN && f.Type != elf.ET_EXEC) {
+			return nil, errors.New("invalid development ELF")
+		}
+		f.Close()
+	} else {
+		actual, err := buildID(t.exe)
+		if err != nil || id != "" && actual != id {
+			return nil, errors.New("ELF build ID mismatch")
+		}
 	}
 	if !t.stillValid() {
 		return nil, errors.New("target identity changed")
@@ -193,6 +222,9 @@ func pidfdStatus(fd int, poll func([]unix.PollFd, int) (int, error)) string {
 func (t *target) stillValid() bool { return t.invalidReason() == "" }
 
 func (t *target) invalidReason() string {
+	if t.policy != nil && !t.policy.matches(t) {
+		return "identity_changed"
+	}
 	if reason := pidfdStatus(t.pidfd, unix.Poll); reason != "" {
 		return reason
 	}

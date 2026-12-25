@@ -1,0 +1,33 @@
+[Unit]
+Description=Bounded trace request controller
+Requires=devsetup-wal.socket
+After=devsetup-wal.socket
+PartOf=devsetup-trace.socket
+
+[Service]
+Type=exec
+User=devsetup-trace
+StateDirectory=devsetup-trace
+StateDirectoryMode=0700
+ExecStart=/usr/local/libexec/devsetup-trace/current/trace-agent controller @UID@
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+MemoryMax=160M
+TasksMax=32
+UMask=0077
+Environment=GOMAXPROCS=2
+Restart=on-failure
+RestartSec=3

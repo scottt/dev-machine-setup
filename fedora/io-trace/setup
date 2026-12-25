@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ ${1:-} == --agent-access || ${1:-} == --remove-agent-access ]]; then exec wal/setup-agent "$@"; fi
 unit=io-trace@
 dst=/usr/local/libexec/devsetup-io-trace
 if (( EUID == 0 )); then

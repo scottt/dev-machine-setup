@@ -82,11 +82,16 @@ func (b *eventBuffer) add(data []byte, start, deadline uint64) {
 }
 
 func parseEvent(raw rawEvent, start, deadline uint64) (event, bool) {
-	if raw.Start < start || raw.Start >= raw.End || raw.End >= deadline {
+	if raw.Start < start || raw.Start > raw.End || raw.Start == raw.End && raw.Kind != 3 || raw.End >= deadline {
 		return event{}, false
 	}
 	e := event{Start: raw.Start, End: raw.End}
 	switch raw.Kind {
+	case 3:
+		e.Kind = "entry"
+		if raw.Source|raw.Mode|raw.Result != 0 || raw.Start != raw.End {
+			return event{}, false
+		}
 	case 1:
 		e.Kind = "reader"
 		if raw.Source != 0 || raw.Mode != 0 || raw.Result != 0 {
@@ -121,6 +126,7 @@ func parseEvent(raw rawEvent, start, deadline uint64) (event, bool) {
 }
 
 type report struct {
+	Digest                 string  `json:"image_sha256,omitempty"`
 	Role                   string  `json:"role"`
 	Stop                   string  `json:"stop"`
 	Reason                 string  `json:"reason,omitempty"`
@@ -157,9 +163,23 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 	if err != nil {
 		return report{}, errors.New("cannot parse probe object")
 	}
+	// A non-dumpable observer cannot open /proc/self/mem for the library's
+	// vDSO version lookup. Supply Linux KERNEL_VERSION from uname instead.
+	var uts unix.Utsname
+	var major, minor, patch uint32
+	if unix.Uname(&uts) != nil {
+		return report{}, errors.New("kernel release unavailable")
+	}
+	if _, err := fmt.Sscanf(unix.ByteSliceToString(uts.Release[:]), "%d.%d.%d", &major, &minor, &patch); err != nil || major == 0 || major > 65535 || minor > 255 {
+		return report{}, errors.New("unsupported kernel release")
+	}
+	for _, prog := range spec.Programs {
+		prog.KernelVersion = major<<16 | minor<<8 | min(patch, 255)
+		prog.AttachType = ebpf.AttachTraceUprobeMulti
+	}
 	c, err := ebpf.NewCollection(spec)
 	if err != nil {
-		return report{}, errors.New("cannot load probe object")
+		return report{}, fmt.Errorf("cannot load probe object: %.250s", err.Error())
 	}
 	defer c.Close()
 	x, err := link.OpenExecutable(t.exeFDPath())
@@ -180,19 +200,26 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 		links = nil
 	}
 	defer detach()
-	for _, h := range hooks {
+	sites := hooks[:]
+	if t.role == "fixture" {
+		sites = append(sites, probeSpec{"sqlite3WalCheckpoint", "entry_only", false})
+	}
+	if t.role == "development" {
+		sites = []probeSpec{{devRE.FindStringSubmatch(t.policy.selector)[2], "entry_only", false}}
+	}
+	for _, h := range sites {
 		if ctx.Err() != nil || !t.stillValid() {
 			return report{}, errors.New("attachment interrupted or target changed")
 		}
 		var l link.Link
-		options := &link.UprobeOptions{PID: t.tid}
+		options := &link.UprobeMultiOptions{PID: uint32(t.pid)}
 		if h.ret {
-			l, err = x.Uretprobe(h.symbol, c.Programs[h.program], options)
+			l, err = x.UretprobeMulti([]string{h.symbol}, c.Programs[h.program], options)
 		} else {
-			l, err = x.Uprobe(h.symbol, c.Programs[h.program], options)
+			l, err = x.UprobeMulti([]string{h.symbol}, c.Programs[h.program], options)
 		}
 		if err != nil {
-			return report{}, fmt.Errorf("cannot attach qualified SQLite site %s", h.program)
+			return report{}, fmt.Errorf("cannot attach qualified SQLite site %s: %.180s", h.program, err.Error())
 		}
 		links = append(links, l)
 	}
@@ -271,7 +298,7 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 		return report{}, errors.New("cannot read coverage counters")
 	}
 	return report{
-		Role: t.role, Stop: stop, Reason: reason, StartNS: base, EndNS: end, Events: buffer.events,
+		Digest: t.digest, Role: t.role, Stop: stop, Reason: reason, StartNS: base, EndNS: end, Events: buffer.events,
 		MapLoss: counts.MapLoss, RingLoss: counts.RingLoss, UnmatchedReturns: counts.UnmatchedReturns, ReaderEndsWithoutStart: counts.ReaderEndsWithoutStart,
 		FailedBegin: counts.FailedBegin, Replaced: counts.Replaced, ActiveReaders: counts.Readers,
 		ClosedReaders: counts.CloseOrphan, PendingBegin: counts.Pending&1 != 0, PendingCheckpoint: counts.Pending&2 != 0,
@@ -280,7 +307,10 @@ func capture(ctx context.Context, t *target, dur time.Duration) (report, error) 
 }
 
 func run(ctx context.Context, pid int, role, build string, duration time.Duration) error {
-	t, err := openTarget(pid, role, build)
+	if role == "fixture" && unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0) != nil {
+		return errors.New("fixture isolation")
+	}
+	t, err := openTarget(pid, role, build, nil)
 	if err != nil {
 		return err
 	}
@@ -296,6 +326,9 @@ func run(ctx context.Context, pid int, role, build string, duration time.Duratio
 }
 
 func main() {
+	if agentMode() {
+		return
+	}
 	pid := flag.Int("pid", 0, "host process ID")
 	role := flag.String("role", "", "gateway or fixture")
 	build := flag.String("build-id", "", "expected lowercase SHA-1 ELF build ID")

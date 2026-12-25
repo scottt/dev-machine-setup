@@ -1,0 +1,12 @@
+[Unit]
+Description=Local tracing requests
+
+[Socket]
+ListenStream=/run/devsetup-trace.sock
+SocketUser=@UID@
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=8
+
+[Install]
+WantedBy=sockets.target

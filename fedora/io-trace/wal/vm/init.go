@@ -46,6 +46,10 @@ func run() error {
 	defer cancel()
 
 	fixture := exec.CommandContext(ctx, "/wal-timing-fixture", control)
+	if err := os.Chown(control, 1000, 1000); err != nil {
+		return err
+	}
+	fixture.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 1000, Gid: 1000}}
 	fixture.Dir = work
 	fixture.Stdout, fixture.Stderr = os.Stdout, os.Stderr
 	if err := fixture.Start(); err != nil {
@@ -75,6 +79,7 @@ func run() error {
 
 	observer := exec.CommandContext(ctx, "/wal-timing", "-role", "fixture",
 		"-pid", fmt.Sprint(fixture.Process.Pid), "-build-id", id, "-duration", "10s")
+	observer.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 1000, Gid: 1000}, AmbientCaps: []uintptr{38, 39}}
 	observer.Dir = work
 	observer.Stdout, observer.Stderr = report, diagnostic
 	if err := observer.Start(); err != nil {

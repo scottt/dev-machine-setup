@@ -20,10 +20,11 @@ run=(podman run --rm --network none --pull never -v "$stage:/src:Z" -w /src)
   GOPROXY=off GOMODCACHE=/src/modules GOCACHE=/tmp/go-cache sh -ec '
     go mod verify
     go test -mod=readonly -count=1 .
+    go test -mod=readonly -c -o wal-test .
     go vet -mod=readonly .
     go build -mod=readonly -trimpath -o wal-timing .
     gcc -static -g -O0 -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION \
       -Wl,--build-id=sha1 -Isqlite sqlite/sqlite3.c fixture/main.c -lm -lpthread -o wal-timing-fixture
   '
 mkdir -p .build
-install -m 0700 "$stage/wal-timing" "$stage/wal-timing-fixture" .build/
+install -m 0700 "$stage/wal-test" "$stage/wal-timing" "$stage/wal-timing-fixture" .build/

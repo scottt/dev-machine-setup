@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+[[ $# == 1 && $EUID != 0 ]]
+if [[ $1 == --remove-agent-access ]]; then
+  exec sudo /usr/bin/bash -euc '
+    export PATH=/usr/sbin:/usr/bin
+    systemctl disable --now devsetup-trace.socket
+    systemctl stop devsetup-trace.service devsetup-wal.socket "devsetup-wal@*.service"
+    rm -f /etc/systemd/system/devsetup-{trace.socket,trace.service,wal.socket,wal@.service} /usr/local/bin/trace-agent
+    systemctl daemon-reload
+    echo "Tracing access removed. Private state and pinned releases retained."
+  '
+fi
+[[ $1 == --agent-access ]]
+uid=$(id -u)
+gid=$(id -g)
+pid=$(systemctl --user show prehend-remote-mcp-gateway.service -P MainPID)
+[[ $pid =~ ^[1-9][0-9]+$ ]]
+exe=/proc/$pid/exe
+[[ $exe -ef $HOME/.local/share/prehend-remote-mcp/prehend-remote-mcp ]]
+digest=$(sha256sum "$exe" | cut -d " " -f1)
+build=$(readelf -n "$exe" | awk '/Build ID:/ {print $3}')
+[[ $digest =~ ^[a-f0-9]{64}$ && $build =~ ^[a-f0-9]{40}$ ]]
+if [[ ! -x .build/wal-test || ! -x .build/wal-timing || -n $(find ./*.go bpf build go.mod go.sum -newer .build/wal-timing -print -quit) ]]; then
+  if [[ -z ${SQLITE_SOURCE:-} ]]; then
+    sources=("$HOME"/work/prehend-remote-mcp/target/check-cache/cargo-home/registry/src/*/libsqlite3-sys-0.40.0/sqlite3)
+    export SQLITE_SOURCE=${sources[0]}
+  fi
+  ./build
+fi
+CHECK_GATEWAY_PIN=yes GATEWAY_DIGEST="$digest" GATEWAY_BUILD="$build" GATEWAY_PID="$pid" .build/wal-test -test.run "^TestGatewayPin$"
+files=(.build/wal-timing devsetup-trace.socket devsetup-trace.service devsetup-wal.socket devsetup-wal@.service)
+hashes=()
+for f in "${files[@]}"; do hashes+=("$(sha256sum "$f" | cut -d " " -f1)"); done
+printf 'Approve 120s WAL timing across gateway upgrades and function entry timing for owned devsetup-lab-* user services (UID %s). One run per ten minutes.\nCurrent gateway SHA256 %s\nObserver SHA256 %s\n' "$uid" "$digest" "${hashes[0]}"
+# Install only fixed file names into a new root-owned directory. Verify
+# staged bytes before using the templates or activating the service.
+sudo /usr/bin/bash --noprofile --norc -euc '
+  export PATH=/usr/sbin:/usr/bin
+  umask 022
+  uid=$1 gid=$2 digest=$3 build=$4
+  shift 4
+  [[ $uid =~ ^[1-9][0-9]*$ && $uid == "$SUDO_UID" && $gid == "$SUDO_GID" &&
+     $digest =~ ^[a-f0-9]{64}$ && $build =~ ^[a-f0-9]{40}$ && $# == 5 ]]
+  base=/usr/local/libexec/devsetup-trace
+  for dir in /var /var/usrlocal /usr/local/libexec /usr/local/bin "$base"; do
+    [[ ! -L $dir ]]
+    [[ -d $dir ]] || install -d -m755 "$dir"
+    [[ $(stat -c %u "$dir") == 0 && -z $(find "$dir" -maxdepth 0 -perm /022 -print) ]]
+  done
+  stage=$(mktemp -d "$base/release.XXXXXXXX")
+  units=(devsetup-trace.socket devsetup-trace.service devsetup-wal.socket devsetup-wal@.service)
+  for f in trace-agent "${units[@]}"; do
+    src=$f
+    [[ $f != trace-agent ]] || src=.build/wal-timing
+    [[ $1 =~ ^[a-f0-9]{64}$ ]]
+    install -m644 "$src" "$stage/$f"
+    printf "%s  %s\n" "$1" "$stage/$f" | sha256sum -c --status -
+    shift
+  done
+  chmod 0755 "$stage" "$stage/trace-agent"
+  for f in "${units[@]}"; do
+    sed -i "s/@UID@/$uid/g;s/@GID@/$gid/g;s/@DIGEST@/$digest/g;s/@BUILD@/$build/g" "$stage/$f"
+  done
+  if ! getent passwd devsetup-trace >/dev/null; then
+    useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin devsetup-trace
+  fi
+  [[ $(id -u devsetup-trace) != 0 && $(id -u devsetup-trace) != "$uid" && $(getent passwd devsetup-trace |cut -d: -f7) == /usr/sbin/nologin ]]
+  old=$(readlink "$base/current" || :)
+  [[ -z $old || $old == "$base"/release.* ]]
+  [[ ! -e /usr/local/bin/trace-agent || $(readlink /usr/local/bin/trace-agent) == "$base/current/trace-agent" ]]
+  activate(){
+    ln -sfnT "$1" "$base/current"
+    ln -sfnT "$base/current/trace-agent" /usr/local/bin/trace-agent
+    for f in "${units[@]}"; do install -m644 "$1/$f" "/etc/systemd/system/$f"; done
+    restorecon -RF "$base" /usr/local/bin/trace-agent /etc/systemd/system/devsetup-*
+    systemctl daemon-reload
+    systemctl enable --now devsetup-trace.socket
+    systemctl start devsetup-trace.service
+  }
+  rollback(){
+    trap - ERR
+    set +e
+    systemctl disable --now devsetup-trace.socket
+    if [[ -n $old ]]; then activate "$old"; fi
+    exit 1
+  }
+  set -E
+  trap rollback ERR
+  systemctl stop devsetup-trace.socket devsetup-trace.service devsetup-wal.socket 2>/dev/null || :
+  activate "$stage"
+  systemctl is-active --quiet devsetup-trace.service
+' setup "$uid" "$gid" "$digest" "$build" "${hashes[@]}"
+/usr/local/bin/trace-agent status
