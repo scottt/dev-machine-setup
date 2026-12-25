@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Wait for a naturally busy WAL. Never open the DB or create test traffic.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+[[ $# == 1 && -x $1 && $1 == /* ]] || { echo "usage: near-checkpoint /absolute/path/to/wal-observe" >&2; exit 2; }
+db=$HOME/.local/state/prehend-remote-mcp/gateway/gateway.sqlite3
+end=$((SECONDS + 86400))
+while (( SECONDS < end )); do
+  sample=$("$1" "$db")
+  if jq -e '.wal_index.committed_frames >= 975 and .wal_index.committed_frames < 1000' <<<"$sample" >/dev/null; then
+    last=$(trace-agent status)
+    if jq -e --argjson now "$(date +%s)" '.job.state!="running" and ($now-.job.created)>=605' <<<"$last" >/dev/null; then
+      printf '%s\n' "$sample"
+      ./run-agent >&2 &
+      child=$!
+      while kill -0 "$child" 2>/dev/null; do
+        sleep 2
+        "$1" "$db"
+      done
+      wait "$child"
+      exit 0
+    fi
+  fi
+  sleep 5
+done
+echo 'No eligible threshold in 24 hours.' >&2
+exit 1

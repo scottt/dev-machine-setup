@@ -80,3 +80,16 @@ To disable and remove the entry points use
 controller state, service account and installed releases. Report files
 expire after 24 hours while running and are pruned at startup. The
 last 16 receipt identifiers and timestamps may persist longer.
+
+## Capturing a natural checkpoint
+
+For the standard gateway state layout, pass an absolute path to the
+gateway repository's read-only verification/wal-observe executable to
+`./near-checkpoint`. It watches sidecar header counters for up to one day.
+At 975–999 committed frames with a free slot it attempts one capture.
+Standard output contains header samples and standard error has the
+receipt and summary. It opens no database and creates no traffic.
+The range can be skipped or the workload can stall before 1,000 frames.
+Inspect the report for actual checkpoint spans. A change in sequence
+alone cannot establish their duration. Run as a bounded user service
+when waiting unattended. Allow 24 hours plus three minutes for completion.
