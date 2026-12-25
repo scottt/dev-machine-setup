@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Wait for this receipt only. Do not retry an uncertain admission.
+set -euo pipefail
+umask 077
+[[ $# == 0 && $EUID != 0 ]]
+agent=/usr/local/bin/trace-agent
+unit=prehend-remote-mcp-gateway.service
+pid=$(systemctl --user show "$unit" -P MainPID)
+[[ $pid =~ ^[1-9][0-9]+$ ]]
+digest=$(sha256sum "/proc/$pid/exe" | cut -d' ' -f1)
+reply=$("$agent" capture gateway-wal)
+id=$(jq -er '.job.id' <<<"$reply")
+printf 'Receipt %s\n' "$id"
+end=$((SECONDS + 150))
+while (( SECONDS < end )); do
+  state=$("$agent" status gateway-wal "$id" | jq -er '.job.state')
+  case "$state" in
+    running) sleep 2 ;;
+    complete|partial) break ;;
+    *) echo "Observation $state" >&2; exit 1 ;;
+  esac
+done
+[[ $state == complete || $state == partial ]] || exit 1
+"$agent" report gateway-wal "$id" |
+  jq -e --arg id "$id" --arg digest "$digest" '
+    . as $r | .report |
+    ([.events[] | select(.kind=="reader") | (.end_ns-.start_ns)/1e6] | sort) as $ms |
+    {state:$r.job.state,stop,reason,duration_s:((.end_ns-.start_ns)/1e9),
+     readers:($ms|length),median_ms:$ms[($ms|length/2|floor)],max_ms:($ms|max),
+     checkpoints:([.events[]|select(.kind=="checkpoint")]|length),
+     map_loss,ring_loss,output_dropped,invalid_records,unmatched_returns,
+     reader_ends_without_start},
+    (if $r.job.id!=$id or $r.job.state!="complete" or .image_sha256!=$digest
+        or .role!="gateway" then error("partial or mismatched observation") else empty end)'
+[[ $(systemctl --user show "$unit" -P MainPID) == "$pid" ]]

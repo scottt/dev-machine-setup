@@ -1,5 +1,9 @@
 # Local WAL timing for agents
 
+For a single command run `fedora/io-trace/wal/run-agent`. It prints the
+receipt, waits up to 150 seconds, checks the running image and summarizes
+coverage. A nonzero exit requires inspection before starting another job.
+
 The operator installs with `fedora/io-trace/setup --agent-access` from a
 reviewed build. No further sudo is needed for compatible gateway upgrades or changing development probes.
 The existing disk tracer is separate. Check `trace-agent status` before
