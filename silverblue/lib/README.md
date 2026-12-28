@@ -228,6 +228,11 @@ now and deploy later on a client:
 client back to building locally, re-run the combined install or `--timer`
 without `--from`.
 
+If a timer reports that SSH cannot resolve the image source, check the
+`HostName` for its `--from` alias in `~/.ssh/config`. After correcting the
+address or DNS, verify access with the SSH image inspection command above and
+rerun `scripts/update-ai-harnesses` from the repository root.
+
 A full copy is the whole image (Claude ~1.3 GB, ChatGPT ~4.1 GB uncompressed);
 `podman save` doesn't skip layers the client already has. That's under a minute
 on gigabit Ethernet.

@@ -36,6 +36,10 @@ pin_image_container() { :; }
 ssh_source() {
     case "$*" in
     "podman image inspect $image")
+        if [[ ${SSH_FAIL-no} == yes ]]; then
+            echo 'ssh: Could not resolve image-source' >&2
+            return 255
+        fi
         echo '[{"Id":"remote","Labels":{"dev-machine-setup.versions":"VERSION=2"}}]' ;;
     "podman save remote") echo archive ;;
     *) echo "unexpected SSH: $*" >&2; return 99 ;;
@@ -80,13 +84,15 @@ class RpmMetadataTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
-    def run_mode(self, *args, code=0, **env):
+    def run_mode(self, *args, code=0, stderr=None, **env):
         result = subprocess.run(
             ["bash", "-c", HARNESS, "test", *args],
             env={**os.environ, "LIB": str(LIB), **env},
             text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, code, result.stderr)
+        if stderr is not None:
+            self.assertEqual(result.stderr.splitlines(), stderr)
         return result.stdout.splitlines()
 
     def test_build_leaves_running_app_and_timer_alone(self):
@@ -212,6 +218,18 @@ app_can_auto_stop() { [ "${AUTO_STOP-no}" = yes ]; }
     def test_remote_install_without_any_remote_container_commands(self):
         self.assertEqual(
             self.run_mode("--from", "image-source"), ["copy", "cleanup", "deploy", "timer"]
+        )
+
+    def test_unattended_ssh_failure_reports_the_source_error(self):
+        self.assertEqual(
+            self.run_mode(
+                "--if-newer", "--from", "image-source", code=1, SSH_FAIL="yes",
+                stderr=[
+                    "ssh: Could not resolve image-source",
+                    "test-desktop: can't inspect localhost/test-desktop:latest on image-source",
+                ],
+            ),
+            [],
         )
 
     def test_invalid_combinations_have_no_side_effects(self):

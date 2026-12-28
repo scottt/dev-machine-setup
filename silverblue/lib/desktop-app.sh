@@ -309,14 +309,18 @@ resolve_latest() {
 		latest="$(latest_versions)"
 		return
 	fi
-	local out
-	if ! out="$(ssh_source podman image inspect "$image" | python3 -I -c '
+	local metadata out
+	if ! metadata="$(ssh_source podman image inspect "$image")"; then
+		log "can't inspect $image on $source_host"
+		return 1
+	fi
+	if ! out="$(python3 -I -c '
 import json, sys
 img = json.load(sys.stdin)[0]
 print(img["Id"])
 print((img.get("Labels") or {}).get(sys.argv[1], ""))
-' "$versions_label")"; then
-		log "can't inspect $image on $source_host"
+' "$versions_label" <<< "$metadata")"; then
+		log "can't read image metadata for $image from $source_host"
 		return 1
 	fi
 	latest_id="${out%%$'\n'*}"
