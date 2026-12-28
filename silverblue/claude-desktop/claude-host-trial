@@ -27,7 +27,7 @@ say() { printf 'claude-host-trial: %s\n' "$*" >&2; }
 
 state="${XDG_STATE_HOME:-${HOME:?}/.local/state}/dev-machine-setup"
 # Silverblue's /home is a symlink, but /proc/PID/exe shows the real path.
-root="$(realpath -m -- "$state/claude-host-trial")"
+root="$(readlink -m -- "$state/claude-host-trial")"
 profile="$root/profile"
 # Unlike the package's name, this one doesn't match the installer's
 # `pgrep -x claude-desktop`, so a running trial can't block deployments.
@@ -120,7 +120,7 @@ restore_handler() {
 sign_in() {
 	local script
 	[[ "$(running_binary)" ]] || die "start the trial first, in another terminal: $0 run"
-	script="$(realpath -e -- "${BASH_SOURCE[0]}")"
+	script="$(readlink -e -- "${BASH_SOURCE[0]}")"
 	[[ "$script" != *['"\$`%']* && "$script" != *$'\n'* ]] ||
 		die "unsupported character in this script's path"
 	previous="$(xdg-mime query default "$scheme")"
