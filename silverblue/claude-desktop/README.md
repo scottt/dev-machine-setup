@@ -169,6 +169,8 @@ links to the trial until you press Enter, then restores the previous handler.
 To compare, run `which git` in the app's terminal, then try dictation, input
 methods, notifications and an MCP server.
 
+Over SSH, `run` opens the app on that machine's logged-in GNOME desktop.
+
 - Fedora is still unsupported by Anthropic. The library check covers linked
   libraries, not every library the app may load later.
 - The trial shares `~/.claude`, as the container does. It also writes the

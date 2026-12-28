@@ -28,6 +28,12 @@ XDG_MIME = """#!/bin/bash
 if [[ $1 == query ]]; then cat "$STUB/handler" 2>/dev/null; exit 0; fi
 printf %s "$2" > "$STUB/handler"
 """
+SYSTEMCTL = """#!/bin/bash
+cat "$STUB/session" 2>/dev/null
+"""
+SYSTEMD_RUN = """#!/bin/bash
+echo "service: $*"
+"""
 
 
 class HostTrial(unittest.TestCase):
@@ -37,13 +43,19 @@ class HostTrial(unittest.TestCase):
         self.dir = Path(temp.name)
         stub = self.dir / "bin"
         stub.mkdir()
-        for name, text in (("podman", PODMAN), ("xdg-mime", XDG_MIME)):
+        for name, text in (
+            ("podman", PODMAN),
+            ("xdg-mime", XDG_MIME),
+            ("systemctl", SYSTEMCTL),
+            ("systemd-run", SYSTEMD_RUN),
+        ):
             (stub / name).write_text(text)
             (stub / name).chmod(0o755)
         self.env = {
             "PATH": f"{stub}:/usr/bin:/usr/sbin",
             "HOME": str(self.dir),
             "STUB": str(self.dir),
+            "WAYLAND_DISPLAY": "wayland-0",
             "CONTAINERENV": str(self.dir / "containerenv"),
         }
         self.state = self.dir / ".local/state/dev-machine-setup"
@@ -90,6 +102,22 @@ class HostTrial(unittest.TestCase):
         app = self.root / "apps" / LATEST
         self.assertFalse((app / "claude-desktop").exists())
         self.assertEqual((app / "chrome-sandbox").stat().st_mode & 0o7000, 0)
+
+    def test_run_over_ssh_uses_the_desktop_session(self):
+        del self.env["WAYLAND_DISPLAY"]
+        result = self.call("run")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("log in to GNOME", result.stderr)
+        self.assertEqual(result.stdout, "")
+        (self.dir / "session").write_text("LANG=C\nWAYLAND_DISPLAY=wayland-0\n")
+        result = self.call("run", "--extra")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        app = self.root / "apps" / LATEST / "claude-desktop-host"
+        self.assertEqual(
+            result.stdout.strip(),
+            "service: --user --collect --quiet -- "
+            f"{app} --user-data-dir={self.root}/profile --extra",
+        )
 
     def test_prefers_deployed_image_and_copies_once(self):
         (self.state / "claude-desktop").mkdir(parents=True)

@@ -165,7 +165,17 @@ case "$command" in
 		chmod 700 -- "$profile"
 		# The switch, unlike XDG_CONFIG_HOME, isn't inherited by the
 		# terminal and tools the app starts.
-		exec "$app/$binary" --user-data-dir="$profile" "$@"
+		launch=()
+		if [[ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]]; then
+			# An SSH shell has no display. The user's service manager
+			# has the desktop session's, and outlives this shell.
+			systemctl --user show-environment 2>/dev/null |
+				grep -E '^(WAYLAND_)?DISPLAY=' >/dev/null ||
+				die "no desktop session; log in to GNOME on this machine first"
+			say "opening the app on this machine's desktop"
+			launch=(systemd-run --user --collect --quiet --)
+		fi
+		exec "${launch[@]}" "$app/$binary" --user-data-dir="$profile" "$@"
 		;;
 	sign-in)
 		sign_in
