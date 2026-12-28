@@ -66,7 +66,7 @@ copy_app() {
 	staged="$(mktemp -d "$root/apps/.staged.XXXXXXXX")"
 	trap 'rm -rf -- "${staged:?}"' EXIT
 	say "copying the app from image ${image_id:0:12}"
-	podman run --rm --pull=never --network=none --entrypoint tar "$image_id" \
+	podman run --rm --pull=never --network=none --log-driver=none --entrypoint tar "$image_id" \
 		-C /usr/lib/claude-desktop -cf - . | tar -C "$staged" -xf -
 	# This copy belongs to the user, so its setuid helper can't work.
 	# Chromium uses unprivileged user namespaces for its sandbox instead.

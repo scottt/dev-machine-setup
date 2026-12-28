@@ -125,6 +125,10 @@ class HostDeploymentTests(unittest.TestCase):
     def test_deploy_update_and_rollback_replace_the_copy_in_place(self):
         self.run_mode("--deploy")
         self.assertEqual(self.deployed(), ("one - -\n", "host", "one"))
+        copies = [line for line in self.log.read_text().splitlines() if line.startswith("podman run --rm")]
+        self.assertTrue(copies)
+        for line in copies:
+            self.assertIn("--log-driver=none", line)
         self.assertEqual((self.app / "host/app/chrome-sandbox").stat().st_mode & 0o6000, 0)
         self.run_mode("--deploy", candidate="two")
         self.assertEqual(self.deployed(), ("two one -\n", "host", "two"))

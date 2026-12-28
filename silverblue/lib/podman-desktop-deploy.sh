@@ -88,7 +88,7 @@ desktop_install_launcher() (
 	new_icon="$(mktemp "$assets/.$app_id.XXXXXX")"
 
 	# Read the icon and check the executable in a disposable, offline container.
-	podman run --rm --pull=never --network=none --entrypoint /bin/sh "$candidate" \
+	podman run --rm --pull=never --network=none --log-driver=none --entrypoint /bin/sh "$candidate" \
 		-ec 'test -x "$1" && ( '"${app_guest_check:-:}"' ) && cat -- "$2"' \
 		sh "$app_entry" "$app_icon_path" > "$new_icon"
 	test -s "$new_icon"
@@ -151,7 +151,7 @@ desktop_schedule_relaunch() {
 		return 0
 	fi
 	if systemd-run --user --quiet --collect \
-		--on-active="${delay}s" \
+		--on-active="${delay}s" --timer-property=AccuracySec=1s \
 		--unit="${app_id}-relaunch-$(date +%s)-$$" \
 		--description="Relaunch $app_name after update" \
 		"$app_dir/${app_id}-install" --launch; then

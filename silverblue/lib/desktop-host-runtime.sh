@@ -51,9 +51,10 @@ desktop_host_is_running() {
 	[[ -n "$desktop_host_app_pid$desktop_host_chrome_pid" ]]
 }
 
+# Without --log-driver=none, Podman also writes the whole archive to the journal.
 desktop_host_copy_tree() {
 	mkdir -- "$3" || return 1
-	podman run --rm --pull=never --network=none --entrypoint tar "$1" \
+	podman run --rm --pull=never --network=none --log-driver=none --entrypoint tar "$1" \
 		-C "$2" -cf - . | tar -C "$3" -xf - || return 1
 }
 
@@ -65,7 +66,7 @@ desktop_host_stage() {
 	if [[ "${app_bundled_chrome:-}" == yes ]]; then trees+=(/opt/google/chrome); fi
 	# Left behind by an interrupted deployment.
 	rm -rf -- "${root:?}".staged.*
-	needed="$(podman run --rm --pull=never --network=none --entrypoint du "$candidate" \
+	needed="$(podman run --rm --pull=never --network=none --log-driver=none --entrypoint du "$candidate" \
 		-sk "${trees[@]}" | awk '{ sum += $1 } END { print sum }')" || return 1
 	available="$(df --output=avail -k -- "${root%/*}" | tail -n 1)" || return 1
 	if (( available < needed + 1048576 )); then
