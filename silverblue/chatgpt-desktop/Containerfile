@@ -118,6 +118,17 @@ RUN --mount=type=cache,id=f${FEDORA_VER},target=/var/cache/libdnf5 \
      && dnf5 install -y --refresh "chatgpt-${CHATGPT_VERSION}" \
      && python3 -I /usr/local/libexec/chatgpt-patch-remote-control.py /usr/lib/chatgpt/resources/app.asar
 
+# The app also runs outside this image, on hosts whose OpenSSL is newer. Its
+# Remote Control key module is linked against OpenSSL 3, so keep this image's
+# copy next to the module and let only that module look there.
+ARG CHATGPT_HOST_LIBRARIES
+RUN --mount=type=cache,id=f${FEDORA_VER},target=/var/cache/libdnf5 \
+        test "$CHATGPT_HOST_LIBRARIES" = 1 \
+     && dnf5 install -y patchelf \
+     && cd /usr/lib/chatgpt/resources/native \
+     && cp -L /usr/lib64/libcrypto.so.3 . \
+     && patchelf --set-rpath '$ORIGIN' remote-control-device-key.node
+
 COPY --from=desktop-tools check-electron-launcher.py /usr/local/libexec/check-electron-launcher.py
 RUN python3 -I /usr/local/libexec/check-electron-launcher.py \
       /usr/lib/chatgpt/resources/app.asar /usr/local/share/applications/chatgpt-gui.desktop

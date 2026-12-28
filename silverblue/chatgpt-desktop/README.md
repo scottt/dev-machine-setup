@@ -14,7 +14,8 @@ On an immutable Silverblue host we don't want to `rpm-ostree` layer a ~1.3 GiB
 Electron app that has no repo behind it — every update would mean a new deployment
 and a reboot.
 
-We package the app as an OCI image and launch it with rootless Podman.
+We build the app as an OCI image, then copy it out and run it on the host. See
+[Host runtime](../lib/README.md#host-runtime).
 
 - **`Containerfile`** builds a `fedora-toolbox` image with exact versions of the
   `chatgpt` package and Google Chrome (see [Browser control](#browser-control))
@@ -25,9 +26,8 @@ We package the app as an OCI image and launch it with rootless Podman.
   inside the RPM; this copy was extracted from it and checked against the repo's
   `repomd.xml.asc` and the RPM's own signature.
 - The installer registers the GNOME launcher and its URI scheme handler.
-  The launcher reuses a running container. If a stopped container from an
-  earlier launch still holds the name, the launcher removes it only if it
-  was marked for automatic removal, then starts the deployed image.
+  The launcher starts the copy made from the deployed image, or passes a link
+  to the running app.
 
 This keeps the host immutable, needs no rebase or layering, and makes the setup
 declarative and repeatable. Building the image (vs. an assemble-only manifest
@@ -60,7 +60,7 @@ See [the shared tooling docs](../lib/README.md#build-and-deploy-separately).
 
 ### Wayland and input methods
 
-`chatgpt-gui` launches ChatGPT with `--ozone-platform=wayland`,
+The launcher starts ChatGPT with `--ozone-platform=wayland`,
 `--enable-wayland-ime`, and `--wayland-text-input-version=3`. This uses GNOME's
 native Wayland input path and supports the host's IBus/Chewing Taiwanese Mandarin
 input method. The app's default XWayland backend did not support that input in
@@ -72,9 +72,9 @@ above. In comparison, [Claude Desktop](../claude-desktop/README.md#wayland-and-i
 **5.11492.5** selected native Wayland automatically and supported IBus/Chewing
 without explicit Wayland or IME flags in our launcher.
 
-Launch from a Wayland desktop session using the exported app entry or
-`chatgpt-gui` so these settings are applied. Running `/usr/bin/chatgpt` directly
-bypasses the wrapper.
+Launch from a Wayland desktop session using the exported app entry so these
+settings are applied. They are `app_wayland_flags` in `chatgpt-desktop-install`,
+and in the container, the `chatgpt-gui` wrapper.
 
 The desktop entry uses `StartupWMClass=chatgpt`, matching the app's observed
 Wayland app ID (ChatGPT RPM **26.1111.21308-1**, verified on 2026-11-16).
@@ -109,9 +109,8 @@ run `./chatgpt-desktop-install --timer` to regenerate the timer:
    stopping ChatGPT automatically when the desktop is screen-locked (or idle
    for 30+ minutes), bundled Chrome isn't running, and any queryable local
    Codex `app-server` threads are idle (a non-queryable `stdio://` local server
-   fails closed). Otherwise it sends a desktop notification and retries on the
-   next run. After an automatic stop and update, ChatGPT stays stopped until
-   you reopen it.
+   fails closed), then reopens it. Otherwise it sends a desktop notification
+   and retries on the next run.
 
 Manually:
 
@@ -129,17 +128,18 @@ journalctl --user -u chatgpt-desktop-update.service
 Use `./chatgpt-desktop-install --no-timer` to install without the timer. The
 timer runs the script from this checkout, so re-run the install if you move it.
 
-### Direct Podman deployment
+### Deployment and rollback
 
 Build or copy the image as usual. After quitting ChatGPT, activate it with
-`./chatgpt-desktop-install --deploy`. Deployment and unattended updates use
-direct Podman even on hosts with Distrobox installed. After two direct activations,
-`./chatgpt-desktop-install --rollback` restores the previous local image.
+`./chatgpt-desktop-install --deploy`. After two deployments,
+`./chatgpt-desktop-install --rollback` restores the previous version. Add
+`--container` to either command to run ChatGPT in its container instead.
 
-Launch the bundled Chrome in the same running container with
-`./chatgpt-desktop-install --exec google-chrome-stable`. Direct Podman
-passes through the host's `/dev/tpmrm0` when the device exists. Host
-permissions still determine whether ChatGPT can open it.
+The Remote Control key module is linked against OpenSSL 3, which Fedora 45
+replaced with OpenSSL 4. The image build puts its own `libcrypto.so.3` next to
+the module, and only that module uses it. Images built before that change fail
+the library check, so `--rollback` to one needs `--container`. The module loads
+on Fedora 45, but creating a TPM key there is untested.
 
 ### Control other devices
 
@@ -225,13 +225,14 @@ rebuilding the image is the update path.
 
 The app's built-in browser tab has no functional browser control bridge on Linux,
 so it can't drive that tab itself. Instead, Google Chrome is installed in the
-container and ChatGPT controls it through the ChatGPT Chrome extension:
+image and copied out with the app. ChatGPT finds it because the launcher puts it
+first in the app's `PATH`, and controls it through the ChatGPT Chrome extension:
 
 <https://learn.chatgpt.com/docs/chrome-extension>
 
 Right-click **ChatGPT** in the app grid and choose **Open Chrome for ChatGPT**
 or run `./chatgpt-desktop-install --launch-chrome`. This starts ChatGPT if
-needed and opens Chrome in the same Podman container. On older installations,
+needed and opens its Chrome, using the profile in `~/.config/google-chrome`. On older installations,
 the command works immediately from this checkout. The menu action appears
 after the next deployment.
 
@@ -248,6 +249,8 @@ The direct launcher opens Chrome Web Store links in the bundled browser and
 uses your host's default browser for other external links.
 
 ## Font cache
+
+This applies only with `--container`.
 
 `/usr/local/bin/chatgpt-gui` wraps the real `/usr/bin/chatgpt` and points
 `XDG_CACHE_HOME` at `~/.local/share/chatgpt-gui-container-cache`. It is named
@@ -282,9 +285,7 @@ brew install --cask chatgpt-linux
 ```
 
 The cask extracts OpenAI's RPM into the Homebrew prefix and runs it **on the host**
-— no container. Running on the host would also make two parts of this setup
-unnecessary: the container's own Chrome (the app could drive the host's Chrome) and
-the [font cache](#font-cache) workaround. For now we're staying with the container image:
+— no container, as we do. For now we're staying with our own image:
 
 - It's experimental (the tap's own README calls it in progress; the cask got a
   "allow normal brew upgrades" fix on 2026-10-31).
@@ -296,5 +297,4 @@ the [font cache](#font-cache) workaround. For now we're staying with the contain
 Homebrew's own `chatgpt` cask is macOS-only.
 
 **Monitor:** revisit when the cask moves to `ublue-os/homebrew-tap` (or into
-homebrew-cask upstream). ChatGPT is the first one to switch, because a host install
-removes the most special handling.
+homebrew-cask upstream).
