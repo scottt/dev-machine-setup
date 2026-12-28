@@ -5,7 +5,8 @@ Debian/Ubuntu `.deb`** from their apt repo. Fedora and RHEL are not supported,
 and there is no rpm, Flatpak. On an immutable Silverblue host we
 don't want to `rpm-ostree` layer a foreign `.deb` either.
 
-We package the app as an OCI image and launch it with rootless Podman.
+We build the app as an OCI image, then copy it out and run it on the host. See
+[Host runtime](../lib/README.md#host-runtime).
 
 - **`Containerfile`** builds an Ubuntu 24.04 OCI image with an exact version of
   the `claude-desktop` package baked into a layer. This is the reproducible, cacheable artifact —
@@ -14,7 +15,7 @@ We package the app as an OCI image and launch it with rootless Podman.
   for the launcher's `StartupWMClass=com.anthropic.Claude`. Missing or
   mismatched IDs fail the build before deployment.
 - The installer registers the GNOME launcher and its URI scheme handler.
-  The launcher starts a container from the deployed image.
+  The launcher starts the copy made from the deployed image.
 
 This keeps the host immutable, needs no rebase or layering, and makes the setup
 declarative and repeatable. Building the image (vs. an assemble-only manifest
@@ -72,9 +73,8 @@ image. This is automatic: install also enables a systemd user timer,
    would reuse that cached layer and never pick up a new release.)
 3. Activates the new image — immediately if Claude isn't running, or after
    stopping Claude automatically when the desktop is screen-locked (or idle
-   for 30+ minutes) and Claude has no local child processes. Otherwise it sends
-   a desktop notification and retries on the next run. After an automatic stop
-   and update, Claude stays stopped until you reopen it.
+   for 30+ minutes) and Claude has no local child processes, then reopens it.
+   Otherwise it sends a desktop notification and retries on the next run.
 
 Manually:
 
@@ -101,12 +101,12 @@ podman build --build-context desktop-tools=../lib \
     -t localhost/claude-desktop:latest .
 ```
 
-### Direct Podman deployment
+### Deployment and rollback
 
 Build or copy the image as usual. After quitting Claude, activate it with
-`./claude-desktop-install --deploy`. Deployment and unattended updates use
-direct Podman even on hosts with Distrobox installed. After two direct activations,
-`./claude-desktop-install --rollback` restores the previous local image.
+`./claude-desktop-install --deploy`. After two deployments,
+`./claude-desktop-install --rollback` restores the previous version. Add
+`--container` to either command to run Claude in its Ubuntu container instead.
 
 ### Image layers
 
@@ -121,7 +121,7 @@ install.
 
 - Computer Use (app/screen control) is not available on Linux.
 - Anthropic's docs say dictation / voice input is not available, but the Code
-  tab has a dictation button. In our container it needs `libpulse0`, which the
+  tab has a dictation button, which works on the host. In the container it needs `libpulse0`, which the
   Containerfile installs. See [DICTATION-NOTES.md](DICTATION-NOTES.md).
 - Quick Entry global hotkey works on X11; on native Wayland it needs the
   desktop's GlobalShortcuts portal.
@@ -150,10 +150,9 @@ runs on the build host. Revisit each proposal when Anthropic ships an equivalent
 
 ## Host trial
 
-`claude-host-trial` runs the app from the existing image directly on the host.
-In the container, everything Claude starts (its terminal, git, hooks and MCP
-servers) inherits Ubuntu's filesystem. This trial tests building in a container
-but running on the host. From a host terminal such as WezTerm:
+The trial came before the [host runtime](../lib/README.md#host-runtime) and is no
+longer needed for normal use. It can still try an image with a separate profile
+beside the deployed app. From a host terminal such as WezTerm:
 
 ```bash
 ./claude-host-trial check     # copy the app out (0.7 GB), check libraries
@@ -180,7 +179,7 @@ Over SSH, `run` opens the app on that machine's logged-in GNOME desktop.
 
 Run `python3 test-claude-host-trial.py` to test the script without an image.
 
-If the trial holds up, see the [host install plan](host-install-plan.md).
+[What the trial showed and what is still untested](host-install-plan.md)
 
 ## Other machines on the LAN
 
@@ -206,13 +205,12 @@ brew tap ublue-os/experimental-tap
 brew install --cask claude-desktop-linux
 ```
 
-The cask extracts Anthropic's `.deb` into the Homebrew prefix and runs it **on the
-host** — no container. It's simpler than this setup, but for now we're staying with
-the container image:
+The cask extracts Anthropic's `.deb` into the Homebrew prefix and runs it on the
+host, as we do. It's simpler than this setup, but for now we're staying with our
+own image:
 
 - It's experimental (the tap's own README calls it in progress).
-- The Ubuntu-built app runs against Fedora's libraries, which Anthropic doesn't
-  support. The container gives it Ubuntu 24.04.
+- It has no library check before an update, and no container to fall back to.
 - The cask only checks a sha256 that the tap's bot recorded, not the signature
   on Anthropic's apt repo.
 - Bot version bumps come every few days. On 2026-11-04 the cask was at 4.4212.0

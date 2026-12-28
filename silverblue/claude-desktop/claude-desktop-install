@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR disable=SC2034 # app_* / image / container are read by lib/desktop-app.sh
 #
-# Install or update Claude Desktop in a rootless Podman container. See README.md and
+# Install or update Claude Desktop, built as an image and run on the host. See README.md and
 # `claude-desktop-install --help`.
 
 set -euo pipefail
@@ -26,6 +26,9 @@ app_desktop_template="claude-gui.desktop"
 app_desktop_id="claude-claude-gui"
 app_host_browser=yes
 app_auto_stop=yes
+app_runtime=host
+app_host_tree="/usr/lib/claude-desktop"
+app_host_binary="claude-desktop"
 app_process="claude-desktop"
 image="localhost/claude-desktop:latest"
 container="claude"
