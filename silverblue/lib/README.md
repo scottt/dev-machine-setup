@@ -1,8 +1,9 @@
 # Silverblue desktop app packaging
 
-We use OCI images for three reasons.
+We build each app as an OCI image, copy it out, and run it on the host. See
+[Host runtime](#host-runtime). The images serve three purposes.
 
-1. Give each upstream binary an ABI-compatible userspace. For example, Claude's Debian package runs with Ubuntu libraries on Silverblue.
+1. Unpack each vendor's package with its own distribution's tools, and patch and check the result, without layering packages on Silverblue.
 2. Download apps and build images separately from deployment. A desktop can activate a tested image by immutable ID without rebuilding it or fetching the app again.
 3. Keep versioned images for rollback and potential side-by-side use. Today each app runs one active version.
 
@@ -10,6 +11,38 @@ These are trusted desktop applications with access to the user's host session.
 Security isolation from that user is outside the purpose of this packaging.
 For desktop integration, the reference behavior is the app installed on the
 same host. See the [original migration goals](desktop-app-podman-migration-plan.md#goal).
+
+## Host runtime
+
+The apps used to run inside their images. Everything an app starts inherits its
+filesystem, so their terminals, git, hooks and MCP servers saw Ubuntu or Fedora
+Toolbox instead of the host. With `app_runtime=host`, `--deploy` copies the app
+to `~/.local/state/dev-machine-setup/<app>/host` and runs it from there.
+
+- **The path never changes.** Apps write their own location into settings such
+  as `~/.codex/config.toml`, so an update replaces the copy in place.
+- **Checks come first.** Before closing a running app, `--deploy` copies the new
+  version next to the old one, keeping 1 GB of disk free, and checks that this
+  host has every library its files are linked against. If it doesn't, the
+  current version stays, and the timer sends a notification and doesn't retry
+  that image. The check can't see libraries an app opens on demand.
+- **The image is still needed.** `--rollback` copies the previous version out of
+  its image. A launch does the same if the copy is missing or was interrupted.
+- **Profiles are shared** with the container version, so sign-ins carry over.
+  Deployment refuses while either one runs.
+- **`--force` and automatic updates** quit the app from its tray menu, or send
+  SIGTERM to its main process and bundled Chrome. They don't stop programs the
+  app started, so a `tmux` from its terminal can outlive it.
+- Chromium's sandbox uses user namespaces, because a setuid helper can't work
+  in a copy the user owns.
+
+The first `--if-newer` run after this change moves an existing container
+deployment to the host, even if there is no new release. To go back, run
+`<app>-install --deploy --container`. Updates keep that choice until the next
+`--deploy` or install without `--container`. The sections below on fonts and on
+workspaces outside the home directory apply only to the container.
+
+`python3 test-desktop-app-host.py` tests this without images.
 
 ## Electron launcher identity
 
@@ -59,6 +92,9 @@ records the same-path and rendering tests.
   [`../claude-desktop/claude-desktop-install`](../claude-desktop): version-pinned
   image builds, separate `--build` / `--deploy` modes, the `--check` / `--if-newer`
   modes, the update timer, and `--from`.
+- **`desktop-host-runtime.sh`** and **`desktop-app-host.py`** — copy, check, start
+  and stop apps on the host. `podman-desktop-deploy.sh` activates and rolls back
+  images for both runtimes.
 - **`desktop-app-serve`** — SSH forced command that lets other machines copy
   the images from this one (below).
 - **`desktop-app-idle.py`** — fail-closed auto-stop check used by `--if-newer`:
@@ -66,8 +102,9 @@ records the same-path and rendering tests.
   30 minutes, plus an app-specific local-work check (Antigravity local
   `ConversationService` conversations idle, ChatGPT/Codex loaded threads idle
   with no bundled Chrome open, or Claude having no local child processes).
-  After stopping an idle app and deploying, the timer leaves it stopped and
-  sends a notification.
+  After stopping an idle app and deploying, the timer reopens it and sends a
+  notification. On the host, the check covers the app's child processes, its
+  cgroup, and anything running from its own directory.
 
 The [desktop runtime compatibility inventory](desktop-runtime-compatibility.md#running-the-compatibility-checks) describes how to compare Distrobox and direct Podman and run the desktop-user capability tests.
 
@@ -94,7 +131,7 @@ are closed. `--deploy` uses the existing local image without
 fetching metadata or building anything, and exports the launcher. It leaves
 timers alone and fails before replacing anything if the image is missing or
 the app is running. Use `--deploy --force` to explicitly close a running app.
-Deployment and updates use direct Podman even when Distrobox is installed.
+Deployment and updates don't use Distrobox even when it is installed.
 On a Distrobox host, `--deploy` replaces the desktop entry under its existing
 ID and leaves the old container in place. Use `--timer` to refresh the unit,
 including the original `--from HOST` if this machine copies its images.

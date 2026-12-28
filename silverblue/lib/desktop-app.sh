@@ -1,6 +1,7 @@
 # shellcheck shell=bash disable=SC2154 # app_* / image / container are set by the sourcing script
 # Shared install / update flow for desktop apps baked into a locally built
-# image. Apps with an app_entry run directly under Podman.
+# image. Apps with an app_entry are deployed without Distrobox: on the host with
+# app_runtime=host, otherwise directly under Podman.
 #
 # The sourcing script sets:
 #   app_name     human-readable name for messages and notifications ("Claude")
@@ -19,6 +20,11 @@
 #   app_auto_stop        set to "yes" to let --if-newer stop the direct Podman
 #                        app automatically when the desktop is locked/idle and
 #                        all local sessions are idle (via desktop-app-idle.py)
+#   app_runtime          set to "host" to copy the app out of the image and run
+#                        it on the host. Then also set:
+#     app_host_tree      the app's directory in the image
+#     app_host_binary    its main executable, relative to app_host_tree
+#     app_wayland_flags  (optional) array of arguments added in a Wayland session
 #   app_can_auto_stop    (optional) override the auto-stop readiness check
 #   app_timer_calendar   OnCalendar= of the update timer, e.g. "*-*-* 02:30:00
 #                        Asia/Taipei" to run soon after upstream usually publishes.
@@ -39,6 +45,9 @@ versions_label="dev-machine-setup.versions"
 desktop_app_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source_host="" # set by --from
 direct_podman=no
+requested_runtime="" # set by --container, and by updates that keep a choice
+# shellcheck source=desktop-host-runtime.sh
+. "$desktop_app_lib_dir/desktop-host-runtime.sh"
 
 usage() {
 	local runtime="Distrobox"
@@ -73,10 +82,18 @@ EOF
 	if [[ -n "${app_entry:-}" ]]; then
 		cat <<EOF
 
-  --podman     use direct Podman (the default for this app)
-  --rollback   restore the previous direct Podman image from local storage
-  --exec CMD   run a command in the active direct Podman container
+  --rollback   restore the previous deployment from its local image
+  --exec CMD   run a command in the active deployment's environment
+  --podman     accepted for existing timers; deploying without Distrobox is
+               already the default for this app
 EOF
+		if [[ "${app_runtime:-}" == host ]]; then
+			cat <<EOF
+  --container  with install, --deploy or --rollback: run $app_name in its
+               container instead of on the host. Updates keep this choice until
+               the next install or --deploy without it.
+EOF
+		fi
 		if [[ "${app_bundled_chrome:-}" == yes ]]; then
 			echo "  --launch-chrome  open bundled Chrome, starting $app_name if needed"
 		fi
@@ -388,13 +405,19 @@ do_install() {
 }
 
 desktop_can_auto_stop() {
-	[[ "$direct_podman" == yes && -n "$(desktop_running_id)" ]] || return 1
+	local target=("${app_id}-gui")
+	[[ "$direct_podman" == yes ]] || return 1
+	if [[ -z "$(desktop_running_id)" ]]; then
+		desktop_host_find || return 1
+		[[ "$desktop_host_app_pid" ]] || return 1
+		target=(--host-pid "$desktop_host_app_pid" --host-root "$(desktop_host_root)")
+	fi
 	if declare -F app_can_auto_stop >/dev/null; then
 		app_can_auto_stop
 		return
 	fi
 	[[ "${app_auto_stop:-no}" == yes ]] || return 1
-	python3 -I "$desktop_app_lib_dir/desktop-app-idle.py" "$app_id" "${app_id}-gui"
+	python3 -I "$desktop_app_lib_dir/desktop-app-idle.py" "$app_id" "${target[@]}"
 }
 
 do_if_newer() {
@@ -407,12 +430,13 @@ do_if_newer() {
 	else
 		pin_image_container "${app_id}-latest-pin" "$(image_id)"
 	fi
+	requested_runtime="$(desktop_kept_runtime)"
 	if [[ "$direct_podman" == yes ]] && declare -F desktop_refresh_pins >/dev/null; then
 		desktop_refresh_pins
 	fi
 	# Covers both a fresh build and one left pending by an earlier run.
 	if update_pending; then
-		if app_running || { [[ "$direct_podman" == yes ]] && [[ "$(desktop_running_id)" ]]; }; then
+		if app_running || { [[ "$direct_podman" == yes ]] && desktop_is_running; }; then
 			if desktop_can_auto_stop; then
 				log "stopping idle $app_name to install update"
 				deploy_image yes
@@ -465,6 +489,10 @@ desktop_app_main() {
 			mode="${1#--}"
 			;;
 		--no-timer) timer=no ;;
+		--container)
+			[[ "${app_runtime:-}" == host ]] || { log "--container is only for apps that run on the host"; return 2; }
+			requested_runtime=container
+			;;
 		--force) force=yes ;;
 		--podman)
 			[[ -n "${app_entry:-}" ]] || { log "direct Podman is unavailable for this app"; return 2; }
@@ -492,12 +520,17 @@ desktop_app_main() {
 		log "--no-timer only applies to the combined install; --build and --deploy never change timers"
 		return 2
 	fi
+	if [[ "$requested_runtime" && "$mode" != install && "$mode" != deploy && "$mode" != rollback ]]; then
+		log "--container only applies to install, --deploy or --rollback"
+		return 2
+	fi
 	case "$mode" in
 	install) do_install "$timer" "$force" ;;
 	build) do_build ;;
 	deploy) deploy_image "$force" ;;
 	rollback)
 		[[ "$direct_podman" == yes ]] || { log "no direct Podman deployment"; return 2; }
+		requested_runtime="${requested_runtime:-$(desktop_kept_runtime)}"
 		desktop_activate no rollback
 		;;
 	check) do_check ;;

@@ -1,5 +1,6 @@
 # shellcheck shell=bash disable=SC2154 # app_* and container come from the installer.
-# Lifecycle for apps which opt into running directly under rootless Podman.
+# Lifecycle for apps deployed from an image: on the host with app_runtime=host
+# (see desktop-host-runtime.sh), or directly under rootless Podman.
 
 desktop_state_dir() {
 	printf '%s/%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup" "$app_id"
@@ -125,6 +126,11 @@ desktop_try_tray_quit() {
 	python3 -I "$desktop_app_lib_dir/desktop-app-tray-quit.py" "${app_id}-gui"
 }
 
+# Any copy of the app, in a container or on the host, uses the same profile.
+desktop_is_running() {
+	app_running || [[ "$(desktop_running_id)" ]] || desktop_host_is_running
+}
+
 desktop_stop_container() {
 	if ! desktop_try_tray_quit; then
 		if [[ "$(desktop_running_id)" ]]; then
@@ -157,6 +163,7 @@ desktop_schedule_relaunch() {
 
 desktop_activate() {
 	local force="$1" action="${2:-deploy}" directory fd candidate discarded='' was_running=no
+	local runtime="${requested_runtime:-${app_runtime:-container}}" status=0
 	directory="$(desktop_state_dir)"
 	mkdir -p "$directory"
 	(
@@ -178,21 +185,39 @@ desktop_activate() {
 			log "no local image to activate"
 			return 1
 		fi
-		if [[ "$(desktop_running_id)" ]]; then
-			if [[ "$force" != yes ]]; then
-				log "$app_name is running. Quit it before changing the deployment."
+		if [[ "$force" != yes ]] && { [[ "$(desktop_running_id)" ]] || desktop_host_is_running; }; then
+			log "$app_name is running. Quit it before changing the deployment."
+			return 1
+		fi
+		# Copy and check before closing the app: it's slow, and can fail.
+		if [[ "$runtime" == host ]]; then
+			desktop_host_stage "$candidate" || status=$?
+			if (( status )); then
+				log "$app_name was not deployed; the current version is unchanged"
+				if (( status == 3 )) && [[ "$action" == deploy && "$desktop_active" ]]; then
+					# Stop the timer from trying this image again every day.
+					desktop_write_state "$desktop_active" "$desktop_previous" "$candidate"
+					notify "$app_name update not installed" \
+						"This computer lacks libraries the new version needs. The current version is unchanged."
+				fi
 				return 1
 			fi
+		fi
+		if [[ "$(desktop_running_id)" ]]; then
 			was_running=yes
 			desktop_stop_container
+		elif desktop_host_is_running; then
+			if [[ "$desktop_host_app_pid" ]]; then was_running=yes; fi
+			desktop_host_stop
 		fi
-		if app_running; then
+		if app_running || desktop_host_is_running; then
 			log "quit the existing $app_name session before changing the deployment"
 			return 1
 		fi
 
 		podman tag "$candidate" "$(desktop_pin "$candidate")"
 		desktop_install_launcher "$candidate"
+		if [[ "$runtime" == host ]]; then desktop_host_swap; fi
 		if [[ "$action" == rollback ]]; then
 			desktop_write_state "$candidate" "$desktop_active" "$desktop_active"
 			desktop_pin_state_images "$candidate" "$desktop_active"
@@ -203,6 +228,10 @@ desktop_activate() {
 		else
 			desktop_write_state "$candidate" "$desktop_previous" ''
 			desktop_pin_state_images "$candidate" "$desktop_previous"
+		fi
+		if [[ "${app_runtime:-}" == host ]]; then
+			printf '%s\n' "$runtime" > "$directory/runtime"
+			if [[ "$runtime" == container ]]; then rm -rf -- "${directory:?}/host"; fi
 		fi
 		log "active image: $candidate"
 		flock -u "$fd"
@@ -219,7 +248,10 @@ desktop_pending() {
 	desktop_read_state
 	local candidate
 	candidate="$(image_id)"
-	[[ "$candidate" && "$candidate" != "$desktop_active" && "$candidate" != "$desktop_rejected" ]]
+	[[ "$candidate" && "$candidate" != "$desktop_rejected" ]] || return 1
+	# An image deployed in a container before this app moved to the host is
+	# pending too.
+	[[ "$candidate" != "$desktop_active" || "$(desktop_kept_runtime)" != "$(desktop_deployed_runtime)" ]]
 }
 
 desktop_remove_temp() {
@@ -242,6 +274,10 @@ desktop_launch() (
 	flock -x "$fd"
 	local desktop_state="$directory/images"
 	desktop_read_state
+	if [[ "$(desktop_deployed_runtime)" == host ]]; then
+		desktop_host_launch "$target" "$@"
+		return
+	fi
 	running="$(desktop_running_id)"
 	if [[ "$running" ]]; then
 		if [[ "$target" == chrome ]]; then
@@ -291,8 +327,13 @@ desktop_launch() (
 desktop_exec() {
 	local options=(-i)
 	if (( $# == 0 )); then
-		log "provide the command to run in the active container"
+		log "provide the command to run"
 		return 2
+	fi
+	if [[ "$(desktop_deployed_runtime)" == host ]]; then
+		local desktop_host_env
+		desktop_host_environment "$(desktop_host_root)"
+		exec "${desktop_host_env[@]}" "$@"
 	fi
 	if [[ ! "$(desktop_running_id)" ]]; then
 		log "open $app_name before running a command in its container"

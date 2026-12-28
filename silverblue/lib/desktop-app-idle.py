@@ -251,6 +251,48 @@ def collect_container_processes(
     return procs
 
 
+def collect_host_processes(
+    main_pid: int,
+    root: str,
+    proc_root: Path = Path("/proc"),
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+) -> dict[int, ProcessInfo]:
+    """Return the processes of an app running on the host from ROOT.
+
+    There's no container to enumerate, so combine three sources: the main
+    process's descendants, its cgroup (which keeps daemonized children), and
+    everything running from the app's own directory, such as its Chrome. The
+    cgroup can hold other programs if the app was started from a terminal;
+    counting those can only postpone an update.
+    """
+    procs = collect_container_processes(main_pid, proc_root, cgroup_root)
+    everything: dict[int, ProcessInfo] = {}
+    children: dict[int, list[int]] = {}
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            info = read_process_info(int(entry.name), proc_root=proc_root)
+        except (OSError, ValueError):
+            continue
+        if info is not None:
+            everything[info.pid] = info
+            children.setdefault(info.ppid, []).append(info.pid)
+    pending = [main_pid] + [
+        pid for pid, info in everything.items() if info.exe and info.exe.startswith(f"{root}/")
+    ]
+    seen: set[int] = set()
+    while pending:
+        pid = pending.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        if pid in everything:
+            procs[pid] = everything[pid]
+        pending.extend(children.get(pid, ()))
+    return procs
+
+
 def _exe_name(proc: ProcessInfo) -> str:
     if proc.exe:
         return Path(proc.exe).name
@@ -747,9 +789,11 @@ def check_chatgpt(
 
 def check_app(
     app_id: str,
-    container_name: str,
+    container_name: str | None,
     idle_seconds: int = DEFAULT_IDLE_SECONDS,
     skip_desktop_idle: bool = False,
+    host_pid: int | None = None,
+    host_root: str | None = None,
 ) -> tuple[bool, str]:
     if not skip_desktop_idle:
         desktop_ok, desktop_reason = check_desktop_idle(idle_seconds=idle_seconds)
@@ -759,10 +803,14 @@ def check_app(
         desktop_reason = "desktop idle check skipped"
 
     try:
-        main_pid = inspect_container_main_pid(container_name)
-        procs = collect_container_processes(main_pid)
+        if host_pid is not None:
+            main_pid = host_pid
+            procs = collect_host_processes(main_pid, host_root)
+        else:
+            main_pid = inspect_container_main_pid(container_name)
+            procs = collect_container_processes(main_pid)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        return False, f"failed to inspect container {container_name}: {exc}"
+        return False, f"failed to inspect {container_name or f'PID {host_pid}'}: {exc}"
 
     if app_id == "claude-desktop":
         app_ok, app_reason = check_claude(main_pid, procs)
@@ -792,8 +840,13 @@ def main(argv: list[str] | None = None) -> int:
         help="skip the GNOME screen-lock/idle gate (for testing)",
     )
     parser.add_argument("app_id", choices=("claude-desktop", "chatgpt-desktop", "antigravity-desktop"))
-    parser.add_argument("container_name")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("container_name", nargs="?")
+    target.add_argument("--host-pid", type=int, help="main process of an app running on the host")
+    parser.add_argument("--host-root", help="directory the host app runs from (with --host-pid)")
     args = parser.parse_args(argv)
+    if (args.host_pid is None) != (args.host_root is None):
+        parser.error("--host-pid and --host-root go together")
     if args.idle_seconds < 0:
         parser.error("--idle-seconds must be non-negative")
 
@@ -802,6 +855,8 @@ def main(argv: list[str] | None = None) -> int:
         args.container_name,
         idle_seconds=args.idle_seconds,
         skip_desktop_idle=args.skip_desktop_idle,
+        host_pid=args.host_pid,
+        host_root=args.host_root,
     )
     if ok:
         print(f"{args.app_id}: auto-stop allowed: {reason}", file=sys.stderr)

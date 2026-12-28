@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -202,6 +203,14 @@ def container_is_running(container: str) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
+def host_process_is_running(pid: int) -> bool:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return False
+    return stat.rpartition(")")[2].split()[0] != "Z"
+
+
 def try_tray_quit(
     container: str,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
@@ -216,7 +225,7 @@ def try_tray_quit(
 ) -> tuple[bool, str]:
     pids = get_pids_fn(container)
     if not pids:
-        return False, f"no host PIDs found for container {container}"
+        return False, f"no host PIDs found for {container}"
 
     try:
         items = get_prop_fn(
@@ -256,9 +265,9 @@ def try_tray_quit(
             matched.append((service, obj_path))
 
     if not matched:
-        return False, f"no tray icon owned by container {container}"
+        return False, f"no tray icon owned by {container}"
     if len(matched) > 1:
-        return False, f"multiple tray icons ({len(matched)}) owned by container {container}"
+        return False, f"multiple tray icons ({len(matched)}) owned by {container}"
 
     service, obj_path = matched[0]
     try:
@@ -302,25 +311,35 @@ def try_tray_quit(
     deadline = monotonic_fn() + max(timeout, 0.0)
     while is_running_fn(container):
         if monotonic_fn() >= deadline:
-            return False, f"container {container} still running after tray Quit ({timeout:g}s)"
+            return False, f"{container} still running after tray Quit ({timeout:g}s)"
         sleep_fn(POLL_INTERVAL_SECONDS)
 
-    return True, f"quit container {container} via tray icon"
+    return True, f"quit {container} via tray icon"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("container", help="Podman container name (e.g. antigravity-desktop-gui)")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("container", nargs="?", help="Podman container name (e.g. antigravity-desktop-gui)")
+    target.add_argument("--host-pid", type=int, help="main process of an app running on the host")
     parser.add_argument(
         "--timeout",
         type=float,
         default=DEFAULT_TIMEOUT_SECONDS,
-        help="Seconds to wait for the container to exit after clicking Quit",
+        help="Seconds to wait for the app to exit after clicking Quit",
     )
     args = parser.parse_args(argv)
 
-    ok, reason = try_tray_quit(args.container, timeout=args.timeout)
-    print(f"{args.container}: {reason}", file=sys.stderr)
+    if args.host_pid is not None:
+        ok, reason = try_tray_quit(
+            f"PID {args.host_pid}",
+            timeout=args.timeout,
+            get_pids_fn=lambda _: {args.host_pid},
+            is_running_fn=lambda _: host_process_is_running(args.host_pid),
+        )
+    else:
+        ok, reason = try_tray_quit(args.container, timeout=args.timeout)
+    print(f"tray quit: {reason}", file=sys.stderr)
     return 0 if ok else 1
 
 
