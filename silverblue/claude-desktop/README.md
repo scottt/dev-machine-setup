@@ -180,6 +180,8 @@ Over SSH, `run` opens the app on that machine's logged-in GNOME desktop.
 
 Run `python3 test-claude-host-trial.py` to test the script without an image.
 
+If the trial holds up, see the [host install plan](host-install-plan.md).
+
 ## Other machines on the LAN
 
 Other machines can copy the image from the build host over SSH instead of building it:
