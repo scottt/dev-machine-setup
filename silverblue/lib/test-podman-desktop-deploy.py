@@ -144,7 +144,7 @@ esac
         for mode, candidate, expected in (("--deploy", "first", "first"),
                                           ("--deploy", "second", "second"),
                                           ("--rollback", "second", "first")):
-            subprocess.run([installer, "--podman", mode], check=True, capture_output=True,
+            subprocess.run([installer, "--podman", "--container", mode], check=True, capture_output=True,
                            env={**os.environ, "HOME": str(self.state), "XDG_STATE_HOME": str(self.state),
                                 "XDG_DATA_HOME": str(data), "PATH": f"{tools}:{os.environ['PATH']}",
                                 "CANDIDATE": candidate})

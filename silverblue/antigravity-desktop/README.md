@@ -1,7 +1,8 @@
 # Google Antigravity on Silverblue
 
 Run Google's [Antigravity desktop app](https://antigravity.google/download) in
-a Fedora Toolbox image launched with rootless Podman. The installer selects
+on the host, from a copy taken out of a Fedora Toolbox image. See
+[Host runtime](../lib/README.md#host-runtime). The installer selects
 the official Linux tarball for x86-64 or ARM64 and pins its release in the image.
 The build renames the `antigravity-app` executable shipped in 2.42.0 to
 `antigravity` so the launcher and idle checks use the same path as older releases.
@@ -20,7 +21,7 @@ opens in the host's default browser and returns through the exported
 
 The installer uses the [shared desktop update workflow](../lib/README.md).
 It installs a daily `antigravity-desktop-update.timer`. When an update is ready
-while Antigravity is running, it stops the app automatically (leaving it closed)
+while Antigravity is running, it stops the app automatically and reopens it
 only if the desktop is screen-locked or idle for 30+ minutes and every local
 `ConversationService` conversation (including recent child conversations) is
 idle; otherwise it defers deployment. Pass `--no-timer` to skip installing the
@@ -32,7 +33,7 @@ timer.
 ./antigravity-desktop-install --deploy  # deploy the image after quitting the app
 ```
 
-## Direct Podman deployment
+## Deployment and rollback
 
 Deploy the local image after quitting Antigravity. The installer keeps the existing desktop launcher ID
 for the sign-in URI and records the active image by immutable ID.
@@ -43,12 +44,12 @@ for the sign-in URI and records the active image by immutable ID.
 ./antigravity-desktop-install --rollback
 ```
 
-The installer and update timer use direct Podman even with Distrobox installed.
-`--rollback` is available after a second successful direct deployment. It
+Add `--container` to `--deploy` or `--rollback` to run Antigravity in its
+container instead. `--rollback` is available after a second deployment. It
 restores the previous local image and holds the newer image out of automatic
 activation until the candidate changes or you explicitly deploy it.
 
-To add workspaces outside your home, list one absolute directory per line
+With `--container`, to add workspaces outside your home, list one absolute directory per line
 in `${XDG_STATE_HOME:-$HOME/.local/state}/dev-machine-setup/antigravity-desktop/workspaces`.
 The launcher binds each user-owned workspace at its canonical path. Home
 and the desktop session runtime directory are already available.

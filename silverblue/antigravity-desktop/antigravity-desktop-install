@@ -21,6 +21,10 @@ app_icon_path="/usr/share/icons/hicolor/512x512/apps/antigravity.png"
 app_entry="/usr/local/bin/antigravity-gui"
 app_host_browser=yes
 app_auto_stop=yes
+app_runtime=host
+app_host_tree="/opt/antigravity"
+app_host_binary="antigravity"
+app_wayland_flags=(--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3)
 app_guest_check="grep -q DEVSETUP_DIRECT_PODMAN /usr/local/bin/xdg-open && command -v flatpak-spawn >/dev/null"
 app_desktop_template="antigravity-gui.desktop"
 app_desktop_id="antigravity-antigravity-gui"
