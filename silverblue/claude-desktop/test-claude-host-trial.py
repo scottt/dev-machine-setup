@@ -133,7 +133,7 @@ class HostTrial(unittest.TestCase):
             ) as process:
                 self.assertIn("press Enter", process.stderr.readline())
                 self.assertEqual(current.read_text(), "claude-host-trial.desktop")
-                self.assertIn(f'Exec="{SCRIPT}" open-link %u', entry.read_text())
+                self.assertIn(f"Exec={SCRIPT} open-link %u", entry.read_text())
                 if interrupt:
                     process.terminate()
                     process.wait(timeout=10)

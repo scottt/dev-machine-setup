@@ -121,7 +121,8 @@ sign_in() {
 	local script
 	[[ "$(running_binary)" ]] || die "start the trial first, in another terminal: $0 run"
 	script="$(readlink -e -- "${BASH_SOURCE[0]}")"
-	[[ "$script" != *['"\$`%']* && "$script" != *$'\n'* ]] ||
+	# Unquoted in Exec= below: xdg-mime query ignores entries with quotes.
+	[[ "$script" =~ ^[A-Za-z0-9/._+@:-]+$ ]] ||
 		die "unsupported character in this script's path"
 	previous="$(xdg-mime query default "$scheme")"
 	# A leftover from an interrupted run isn't worth restoring.
@@ -131,7 +132,7 @@ sign_in() {
 	trap restore_handler EXIT
 	trap 'exit 130' INT TERM HUP
 	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Claude (host trial)' \
-		"Exec=\"$script\" open-link %u" 'NoDisplay=true' "MimeType=$scheme;" \
+		"Exec=$script open-link %u" 'NoDisplay=true' "MimeType=$scheme;" \
 		> "$applications/$handler"
 	xdg-mime default "$handler" "$scheme"
 	say "claude:// links now open in the trial. Sign in there, then press Enter here."
