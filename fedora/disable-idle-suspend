@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#
+# Turn off GNOME's automatic suspend when idle, at the GDM login screen and in
+# every user's session, on battery and AC. Closing the lid, the power button
+# and the Suspend menu item still work. disable-gdm-suspend.py covers only GDM.
+#
+# Usage: sudo ./disable-idle-suspend [ROOT]    (ROOT is for testing)
+#
+# Undo: delete the 99-no-idle-suspend files below and run `dconf update`.
+
+set -euo pipefail
+
+root="${1:-}"
+if [[ -z "$root" && "$(id -u)" != 0 ]]; then
+	echo "must run as root" >&2
+	exit 1
+fi
+
+power=org/gnome/settings-daemon/plugins/power
+for db in gdm local; do
+	dir="$root/etc/dconf/db/$db.d"
+	mkdir -p "$dir/locks"
+	cat > "$dir/99-no-idle-suspend" <<EOF
+[$power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-ac-timeout=0
+sleep-inactive-battery-type='nothing'
+sleep-inactive-battery-timeout=0
+EOF
+	# Locks override values users have already set.
+	printf "/$power/sleep-inactive-%s\n" ac-type ac-timeout battery-type battery-timeout \
+		> "$dir/locks/99-no-idle-suspend"
+done
+dconf update "$root/etc/dconf/db"
