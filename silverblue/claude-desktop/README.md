@@ -148,6 +148,36 @@ runs on the build host. Revisit each proposal when Anthropic ships an equivalent
    host reconnects the same conversation.
    [Test record](../headless-harness/README.md#stopped-workers-and-claude-desktop)
 
+## Host trial
+
+`claude-host-trial` runs the app from the existing image directly on the host.
+In the container, everything Claude starts (its terminal, git, hooks and MCP
+servers) inherits Ubuntu's filesystem. This trial tests building in a container
+but running on the host. From a host terminal such as WezTerm:
+
+```bash
+./claude-host-trial check     # copy the app out (0.7 GB), check libraries
+./claude-host-trial run       # start it with a separate profile
+./claude-host-trial sign-in   # in a second terminal, before signing in
+./claude-host-trial remove    # delete the copy and the trial profile
+```
+
+It can run beside the deployed app. Browser sign-in returns through a
+`claude://` link, which normally opens the deployed app. `sign-in` sends those
+links to the trial until you press Enter, then restores the previous handler.
+
+To compare, run `which git` in the app's terminal, then try dictation, input
+methods, notifications and an MCP server.
+
+- Fedora is still unsupported by Anthropic. The library check covers linked
+  libraries, not every library the app may load later.
+- The trial shares `~/.claude`, as the container does. It also writes the
+  constant `os-entry-points.json` in `~/.config/Claude`.
+- Leave "run on startup" off in the trial. It would add a login entry
+  pointing at the copy.
+
+Run `python3 test-claude-host-trial.py` to test the script without an image.
+
 ## Other machines on the LAN
 
 Other machines can copy the image from the build host over SSH instead of building it:

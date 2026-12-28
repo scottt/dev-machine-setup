@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+#
+# Trial: run Claude Desktop directly on the host, so its terminal, git, hooks
+# and MCP servers get the host's filesystem instead of the Ubuntu image's.
+# The app files still come from the existing image. The deployed container app,
+# its launcher and its profile are left alone. See README.md, "Host trial".
+
+set -euo pipefail
+
+usage() {
+	cat <<'EOF'
+Usage: claude-host-trial [--image IMAGE] COMMAND
+
+  check            copy the app out of the image and check its libraries
+  run [ARG...]     check, then start the app with its own profile
+  sign-in          send claude:// links to the running trial until you press
+                   Enter, then restore the previous handler
+  remove           delete the copied app and the trial profile
+
+IMAGE defaults to the deployed Claude image, or localhost/claude-desktop:latest
+if none is deployed. Run this from a host terminal such as WezTerm.
+EOF
+}
+
+die() { printf 'claude-host-trial: %s\n' "$*" >&2; exit 1; }
+say() { printf 'claude-host-trial: %s\n' "$*" >&2; }
+
+state="${XDG_STATE_HOME:-${HOME:?}/.local/state}/dev-machine-setup"
+root="$state/claude-host-trial"
+profile="$root/profile"
+# Unlike the package's name, this one doesn't match the installer's
+# `pgrep -x claude-desktop`, so a running trial can't block deployments.
+binary=claude-desktop-host
+handler=claude-host-trial.desktop
+scheme=x-scheme-handler/claude
+
+resolve_image() {
+	local active=''
+	if [[ -z "$image" && -f "$state/claude-desktop/images" ]]; then
+		read -r active _ < "$state/claude-desktop/images" || true
+	fi
+	image="${image:-${active:-localhost/claude-desktop:latest}}"
+	image_id="$(podman image inspect --format '{{.Id}}' "$image")" ||
+		die "no local image $image; run ./claude-desktop-install --build first"
+	image_id="${image_id#sha256:}"
+	[[ "$image_id" =~ ^[0-9a-f]{64}$ ]] || die "unexpected image ID: $image_id"
+	app="$root/apps/$image_id"
+}
+
+# Print the executable of a running trial, if any.
+running_binary() {
+	local pid executable
+	for pid in $(pgrep -u "$(id -u)" -f -- "$root/apps/" || true); do
+		executable="$(readlink "/proc/$pid/exe" 2>/dev/null)" || continue
+		if [[ "$executable" == "$root/apps/"*"/$binary" ]]; then
+			printf '%s\n' "$executable"
+			return
+		fi
+	done
+}
+
+copy_app() {
+	[[ ! -d "$app" ]] || return 0
+	mkdir -p -- "$root/apps"
+	staged="$(mktemp -d "$root/apps/.staged.XXXXXXXX")"
+	trap 'rm -rf -- "${staged:?}"' EXIT
+	say "copying the app from image ${image_id:0:12}"
+	podman run --rm --pull=never --network=none --entrypoint tar "$image_id" \
+		-C /usr/lib/claude-desktop -cf - . | tar -C "$staged" -xf -
+	# This copy belongs to the user, so its setuid helper can't work.
+	# Chromium uses unprivileged user namespaces for its sandbox instead.
+	chmod u-s -- "$staged/chrome-sandbox"
+	mv -- "$staged/claude-desktop" "$staged/$binary"
+	chmod 755 -- "$staged"
+	mv -T -- "$staged" "$app"
+	trap - EXIT
+}
+
+check_libraries() {
+	local file missing='' found library libraries
+	while IFS= read -r -d '' file; do
+		[[ "$(head -c 4 -- "$file" | od -An -tx1 | tr -d ' \n')" == 7f454c46 ]] || continue
+		# Reports missing libraries as well as missing symbol versions.
+		found="$(LC_ALL=C ldd "$file" 2>&1 | grep 'not found' || true)"
+		if [[ "$found" ]]; then missing+="${file#"$app/"}:"$'\n'"$found"$'\n'; fi
+	done < <(find "$app" -type f -print0)
+	if [[ "$missing" ]]; then
+		printf '%s' "$missing" >&2
+		die "this host lacks libraries the app is linked against"
+	fi
+	# Loaded on demand, so ldd can't see them.
+	libraries="$(ldconfig -p)"
+	for library in libpulse.so.0 libnotify.so.4 libsecret-1.so.0 libEGL.so.1; do
+		[[ "$libraries" == *"$library "* ]] || say "warning: optional library $library is missing"
+	done
+	[[ "$(cat /proc/sys/user/max_user_namespaces)" != 0 ]] ||
+		die "user namespaces are disabled; Chromium's sandbox needs them"
+	say "all linked libraries found"
+}
+
+prepare() {
+	resolve_image
+	copy_app
+	check_libraries
+}
+
+restore_handler() {
+	local config="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+	trap - EXIT
+	if [[ "$previous" ]]; then
+		xdg-mime default "$previous" "$scheme"
+	elif [[ -f "$config" ]]; then
+		sed -i --follow-symlinks "\|^$scheme=$handler;\{0,1\}\$|d" "$config"
+	fi
+	rm -f -- "${applications:?}/${handler:?}"
+	say "claude:// links are handled by ${previous:-the system default} again"
+}
+
+sign_in() {
+	local script
+	[[ "$(running_binary)" ]] || die "start the trial first, in another terminal: $0 run"
+	script="$(realpath -e -- "${BASH_SOURCE[0]}")"
+	[[ "$script" != *['"\$`%']* && "$script" != *$'\n'* ]] ||
+		die "unsupported character in this script's path"
+	previous="$(xdg-mime query default "$scheme")"
+	# A leftover from an interrupted run isn't worth restoring.
+	if [[ "$previous" == "$handler" ]]; then previous=''; fi
+	applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+	mkdir -p -- "$applications"
+	trap restore_handler EXIT
+	trap 'exit 130' INT TERM HUP
+	printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Claude (host trial)' \
+		"Exec=\"$script\" open-link %u" 'NoDisplay=true' "MimeType=$scheme;" \
+		> "$applications/$handler"
+	xdg-mime default "$handler" "$scheme"
+	say "claude:// links now open in the trial. Sign in there, then press Enter here."
+	read -r || true
+}
+
+image=''
+if [[ "${1:-}" == --image ]]; then
+	image="${2:?--image needs a value}"
+	shift 2
+fi
+command="${1:-}"
+[[ $# == 0 ]] || shift
+case "$command" in
+	-h|--help) usage; exit ;;
+	check|run|sign-in|open-link|remove) ;;
+	*) usage >&2; exit 2 ;;
+esac
+[[ ! -e "${CONTAINERENV:-/run/.containerenv}" ]] ||
+	die "this is a container shell; use a host terminal such as WezTerm"
+
+case "$command" in
+	check)
+		prepare
+		say "ready: $app"
+		;;
+	run)
+		prepare
+		mkdir -p -- "$profile"
+		chmod 700 -- "$profile"
+		# The switch, unlike XDG_CONFIG_HOME, isn't inherited by the
+		# terminal and tools the app starts.
+		exec "$app/$binary" --user-data-dir="$profile" "$@"
+		;;
+	sign-in)
+		sign_in
+		;;
+	open-link)
+		# Used by the temporary handler; hands the link to the running app.
+		[[ "${1:-}" == claude://* ]] || die "expected a claude:// link"
+		executable="$(running_binary)"
+		[[ "$executable" ]] || die "the trial isn't running"
+		exec "$executable" --user-data-dir="$profile" "$1"
+		;;
+	remove)
+		[[ -z "$(running_binary)" ]] || die "quit the trial app first"
+		rm -rf -- "${state:?}/claude-host-trial"
+		say "removed $root"
+		;;
+esac
