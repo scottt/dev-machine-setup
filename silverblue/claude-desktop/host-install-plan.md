@@ -1,13 +1,14 @@
 # Desktop apps on the host: evidence and rollout
 
-Status on 2026-12-29: implemented for Claude, ChatGPT and Antigravity, not yet
-deployed on a desktop. [How it works](../lib/README.md#host-runtime)
+Status on 2026-12-29: implemented for Claude, ChatGPT and Antigravity. One
+desktop runs Claude and Antigravity on the host. [How it works](../lib/README.md#host-runtime)
 
 ## Evidence
 
 The [host trial](README.md#host-trial) ran Claude 19.39161.7 on a Fedora 45
 Silverblue desktop. Sign-in, dictation and Chinese input worked, and the app's
-terminal found the same `git` as a host terminal.
+terminal found the same `git` as a host terminal. Dictation and Chinese input
+also worked in the deployed Antigravity.
 
 On the build host, all three installers deployed and ran their apps in a headless
 GNOME session with empty profiles:
@@ -24,7 +25,7 @@ GNOME session with empty profiles:
 
 ## Not yet tested on the host
 
-- ChatGPT and Antigravity while signed in, including Chinese input.
+- ChatGPT while signed in, including Chinese input.
 - ChatGPT's Remote Control with a real TPM key, and browser control through the
   Chrome extension.
 - Notifications, MCP servers, hooks and OpenCL. The container set
