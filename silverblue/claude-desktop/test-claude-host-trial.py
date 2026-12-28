@@ -151,6 +151,18 @@ class HostTrial(unittest.TestCase):
         self.assertEqual(self.call("sign-in", input="\n").returncode, 0)
         self.assertEqual(config.read_text(), kept)
 
+    def test_finds_the_app_through_a_symlinked_home(self):
+        process = self.start_trial()
+        alias = self.dir / "alias"
+        alias.symlink_to(self.dir)
+        self.env["HOME"] = str(alias)
+        self.assertEqual(self.call("sign-in", input="\n").returncode, 0)
+        self.assertEqual(self.call("remove").returncode, 1)
+        process.kill()
+        process.wait()
+        self.assertEqual(self.call("remove").returncode, 0)
+        self.assertFalse(self.root.exists())
+
     def test_open_link_rejects_other_arguments(self):
         for link in ("--no-sandbox", "https://example.com"):
             self.assertEqual(self.call("open-link", link).returncode, 1)

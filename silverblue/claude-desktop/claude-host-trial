@@ -26,7 +26,8 @@ die() { printf 'claude-host-trial: %s\n' "$*" >&2; exit 1; }
 say() { printf 'claude-host-trial: %s\n' "$*" >&2; }
 
 state="${XDG_STATE_HOME:-${HOME:?}/.local/state}/dev-machine-setup"
-root="$state/claude-host-trial"
+# Silverblue's /home is a symlink, but /proc/PID/exe shows the real path.
+root="$(realpath -m -- "$state/claude-host-trial")"
 profile="$root/profile"
 # Unlike the package's name, this one doesn't match the installer's
 # `pgrep -x claude-desktop`, so a running trial can't block deployments.
@@ -50,7 +51,7 @@ resolve_image() {
 # Print the executable of a running trial, if any.
 running_binary() {
 	local pid executable
-	for pid in $(pgrep -u "$(id -u)" -f -- "$root/apps/" || true); do
+	for pid in $(pgrep -u "$(id -u)" -f -- "/claude-host-trial/apps/" || true); do
 		executable="$(readlink "/proc/$pid/exe" 2>/dev/null)" || continue
 		if [[ "$executable" == "$root/apps/"*"/$binary" ]]; then
 			printf '%s\n' "$executable"
@@ -177,7 +178,7 @@ case "$command" in
 		;;
 	remove)
 		[[ -z "$(running_binary)" ]] || die "quit the trial app first"
-		rm -rf -- "${state:?}/claude-host-trial"
+		rm -rf -- "${root:?}"
 		say "removed $root"
 		;;
 esac
