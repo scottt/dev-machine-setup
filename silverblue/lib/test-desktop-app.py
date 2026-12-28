@@ -40,14 +40,17 @@ ssh_source() {
             echo 'ssh: Could not resolve image-source' >&2
             return 255
         fi
-        echo '[{"Id":"remote","Labels":{"dev-machine-setup.versions":"VERSION=2"}}]' ;;
-    "podman save remote") echo archive ;;
+        echo '[{"Id":"remote","Size":'"${SIZE-0}"',"Labels":{"dev-machine-setup.versions":"VERSION=2"}}]' ;;
+    "podman save remote")
+        [[ ${DROP-no} == no ]] || return 255
+        echo archive ;;
     *) echo "unexpected SSH: $*" >&2; return 99 ;;
     esac
 }
 podman() {
     case "$*" in
     "load --quiet") [ "$(cat)" = archive ] ;;
+    "info --format {{.Store.GraphRoot}}") echo "$LIB" ;;
     "image exists remote") return 0 ;;
     "tag remote $image") echo copy ;;
     *) echo "unexpected podman: $*" >&2; return 99 ;;
@@ -223,7 +226,7 @@ app_can_auto_stop() { [ "${AUTO_STOP-no}" = yes ]; }
     def test_unattended_ssh_failure_reports_the_source_error(self):
         self.assertEqual(
             self.run_mode(
-                "--if-newer", "--from", "image-source", code=1, SSH_FAIL="yes",
+                "--if-newer", "--from", "image-source", code=75, SSH_FAIL="yes",
                 stderr=[
                     "ssh: Could not resolve image-source",
                     "test-desktop: can't inspect localhost/test-desktop:latest on image-source",
@@ -231,6 +234,28 @@ app_can_auto_stop() { [ "${AUTO_STOP-no}" = yes ]; }
             ),
             [],
         )
+
+    def test_connection_lost_during_copy_is_retried_and_deploys_nothing(self):
+        self.assertEqual(self.run_mode("--if-newer", "--from", "image-source", code=75, DROP="yes"), [])
+
+    def test_copy_needs_free_disk_space(self):
+        self.assertEqual(
+            self.run_mode("--if-newer", "--from", "image-source", code=1, SIZE=str(10**16)), ["notify"])
+
+    def test_update_service_retries_only_an_unreachable_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = '''
+set -euo pipefail
+. "$LIB/desktop-app.sh"
+app_name=Test; app_id=test-desktop; app_dir=/unused; source_host=image-source
+systemctl() { :; }
+install_timer
+'''
+            subprocess.run(["bash", "-c", script], check=True,
+                           env={**os.environ, "LIB": str(LIB), "XDG_CONFIG_HOME": directory})
+            unit = (Path(directory) / "systemd/user/test-desktop-update.service").read_text()
+        self.assertIn("RestartForceExitStatus=75\nRestartSec=10min\n", unit)
+        self.assertNotIn("Restart=", unit)
 
     def test_invalid_combinations_have_no_side_effects(self):
         for args in [

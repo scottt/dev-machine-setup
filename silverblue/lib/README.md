@@ -228,11 +228,17 @@ now and deploy later on a client:
 client back to building locally, re-run the combined install or `--timer`
 without `--from`.
 
-If a timer reports that SSH cannot resolve the image source, check the
+If the build host can't be reached, for example because the network or a VPN
+isn't up yet, the update service tries again every 10 minutes until it can.
+Re-run the installer with `--timer --from HOST` to add this to an older service.
+
+If a timer keeps reporting that SSH cannot resolve the image source, check the
 `HostName` for its `--from` alias in `~/.ssh/config`. After correcting the
 address or DNS, verify access with the SSH image inspection command above and
 rerun `scripts/update-ai-harnesses` from the repository root.
 
 A full copy is the whole image (Claude ~1.3 GB, ChatGPT ~4.1 GB uncompressed);
 `podman save` doesn't skip layers the client already has. That's under a minute
-on gigabit Ethernet.
+on gigabit Ethernet. While copying, Podman briefly needs twice that space. The
+installer refuses to start a copy that would leave less than 1 GB free, and the
+timer sends a notification.
